@@ -73,7 +73,7 @@ legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
 ## Sumber data
 
 - Endpoint, username, password, cara kirim credential (HTTP Basic / body JSON / form), nama parameter
-  halaman & limit diatur di **Pengaturan**. Default: `http://vtax-sync-tool-v3.test/api/listakses`, HTTP Basic.
+  halaman & limit diatur di **Pengaturan**. Default: `https://monitoringv3.v-tax.id/api/listakses`, HTTP Basic.
 - Request dibuat di main process (`net.fetch`). Credential tidak pernah di URL, dan redirect tidak diikuti.
 - Sinkron mengambil semua halaman; dataset lama baru diganti jika seluruhnya berhasil.
 - HTTP 401 menghentikan sinkron tanpa retry (server menunda credential salah 0,5 detik).
