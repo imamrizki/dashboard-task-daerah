@@ -2,6 +2,8 @@ import { useEffect, useMemo } from 'react'
 import type { ServerItem } from '../shared/types'
 import { isReadyEntry } from './lib/hosts'
 import { CardsView } from './components/CardsView'
+import { FileManager } from './components/FileManager'
+import { PromptDialog } from './components/PromptDialog'
 import { UnlockDialog } from './components/UnlockDialog'
 import { VaultButton } from './components/VaultButton'
 import { VaultManager } from './components/VaultManager'
@@ -18,7 +20,7 @@ import { useStore } from './store'
 const fmtDate = (iso: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 
 export function App() {
-  const { ready, settings, dataset, syncing, syncError, settingsOpen, filters, view, theme, vault, entries, unlockOpen, managerOpen } = useStore()
+  const { ready, settings, dataset, syncing, syncError, settingsOpen, filters, view, theme, vault, entries, unlockOpen, managerOpen, fm } = useStore()
   const { init, sync, openSettings, resetFilters, toggleTheme, exportCsv, refreshVault } = useStore.getState()
 
   useEffect(() => {
@@ -101,8 +103,10 @@ export function App() {
       )}
 
       {settingsOpen && <SettingsDialog settings={settings} />}
+      {fm && <FileManager target={fm} />}
       {unlockOpen && <UnlockDialog />}
       {managerOpen && <VaultManager />}
+      <PromptDialog />
       <Toast />
     </div>
   )

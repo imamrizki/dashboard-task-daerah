@@ -2,6 +2,7 @@ import { app, BrowserWindow, Menu, session } from 'electron'
 import { join } from 'node:path'
 import { registerIpc } from '../ipc'
 import { isSafeExternal, openExternal } from '../services/external'
+import { manager } from '../services/sftpService'
 
 const DEV_URL = process.env['ELECTRON_RENDERER_URL']
 
@@ -70,6 +71,9 @@ if (!app.requestSingleInstanceLock()) {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
     })
   })
+
+  // Tutup semua sesi SFTP dan hapus berkas temp hasil "edit di VS Code".
+  app.on('before-quit', () => manager.closeAll())
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()

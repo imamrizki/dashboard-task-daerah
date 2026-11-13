@@ -1,6 +1,7 @@
 import { BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { writeFileSync } from 'node:fs'
-import type { HostProbe, Result, SettingsInput, VaultPatch } from '../../shared/types'
+import type { HostProbe, Result, SettingsInput, SftpConnectReq, VaultPatch } from '../../shared/types'
+import * as SF from '../services/sftpService'
 import * as V from '../services/vaultService'
 import { AppError } from '../services/errors'
 import { openExternal } from '../services/external'
@@ -33,6 +34,7 @@ function handle<A extends unknown[], T>(channel: string, fn: (e: IpcMainInvokeEv
 
 export function registerIpc(): void {
   V.startVaultTimers()
+  SF.manager.startIdleTimer()
   handle('settings:get', () => getView())
   handle('settings:save', (_e, input: SettingsInput) => saveSettings(input))
   handle('settings:test', (_e, input: SettingsInput) => testConnection(input))
@@ -63,6 +65,21 @@ export function registerIpc(): void {
   handle('vault:test', (_e, ids: string[]) => (V.touch(), V.testHosts(ids)))
   handle('vault:forgetHostKey', (_e, id: string) => (V.touch(), V.forgetHostKey(id)))
   handle('hosts:check', (_e, hosts: HostProbe[]) => (V.touch(), V.checkHosts(Array.isArray(hosts) ? hosts : [])))
+
+  // ---- SFTP (memakai vault, jadi dihitung sebagai aktivitas; polling events tidak) ----
+  const win = (e: IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender)
+  handle('sftp:connect', (_e, req: SftpConnectReq) => (V.touch(), SF.connect(req)))
+  handle('sftp:disconnect', (_e, sid: string) => (SF.manager.disconnect(String(sid)), true as const))
+  handle('sftp:list', (_e, sid: string, path: string) => (V.touch(), SF.manager.list(sid, path)))
+  handle('sftp:mkdir', async (_e, sid: string, path: string) => (V.touch(), await SF.manager.mkdir(sid, path), true as const))
+  handle('sftp:touch', async (_e, sid: string, path: string) => (V.touch(), await SF.manager.touch(sid, path), true as const))
+  handle('sftp:rename', async (_e, sid: string, a: string, b: string) => (V.touch(), await SF.manager.rename(sid, a, b), true as const))
+  handle('sftp:remove', async (_e, sid: string, paths: string[]) => (V.touch(), await SF.manager.remove(sid, paths), true as const))
+  handle('sftp:chmod', async (_e, sid: string, path: string, mode: string) => (V.touch(), await SF.manager.chmod(sid, path, mode), true as const))
+  handle('sftp:download', (e, sid: string, remote: string) => (V.touch(), SF.download(win(e), sid, remote)))
+  handle('sftp:upload', (e, sid: string, dir: string, paths?: string[]) => (V.touch(), SF.upload(win(e), sid, dir, paths)))
+  handle('sftp:edit', async (_e, sid: string, path: string) => (V.touch(), await SF.manager.edit(sid, path), true as const))
+  handle('sftp:events', (_e, sid: string) => SF.manager.events(sid))
 
   // Dialog simpan native; BOM UTF-8 agar Excel membaca karakter non-ASCII dengan benar.
   handle('files:saveCsv', async (e, csv: string) => {

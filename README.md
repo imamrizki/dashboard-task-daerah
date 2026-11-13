@@ -63,6 +63,20 @@ legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
 - **📡 Cek koneksi** di toolbar: tes TCP ke port SSH (tanpa login, aman dari lockout). Kartu yang sudah punya
   kredensial ditandai "Siap konek"; filter *Kredensial* aktif saat vault terbuka.
 
+## File manager SFTP
+
+- Tombol **📁 File** di kartu/tabel server. Butuh vault terbuka: bila terkunci, aplikasi meminta master password dulu
+  lalu melanjutkan membuka file manager. Kredensial diambil dari vault; bila belum ada atau ditolak, muncul form
+  kredensial manual (opsi *simpan ke vault* hanya berlaku setelah login terbukti berhasil).
+  **Shift+klik** langsung membuka form manual.
+- Fitur: jelajah (dobel-klik, breadcrumb, ketik path), folder/berkas baru, ganti nama, chmod (satu atau banyak),
+  hapus (folder rekursif; tautan simbolik dihapus sebagai tautan, isi targetnya tidak disentuh), unggah (tombol atau
+  seret & lepas, berkas saja), unduh (dialog simpan), dan **Edit di VS Code**.
+- **Edit di VS Code**: berkas diunduh ke folder temp, dibuka dengan perintah `code` (harus ada di PATH), dan setiap
+  disimpan diunggah balik otomatis (maks. 100 MB). Folder temp dihapus saat sesi ditutup atau aplikasi keluar.
+- Pengaman: host key berubah ditolak sebelum password dikirim; hapus hanya menerima path absolut dan menolak `/`;
+  sesi idle 20 menit ditutup otomatis; maksimal 10 sesi terbuka.
+
 ## Status migrasi
 
 | Fase | Status |
@@ -71,6 +85,6 @@ legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
 | 2 Layanan sinkron, pengaturan, cache terenkripsi | selesai |
 | 3 UI lengkap (KPI, filter, kartu/tabel/statistik, tema, ekspor CSV, tautan, salin) | selesai |
 | 4 Vault + tes koneksi | selesai |
-| 5 File manager SFTP | belum |
+| 5 File manager SFTP | selesai |
 | 6 Terminal | belum |
 | 7 Packaging (installer NSIS + portable) | belum |

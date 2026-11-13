@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Dataset, ErrorCode, HostProbe, SettingsInput, SettingsView, TestResult, VaultEntry, VaultPatch, VaultState } from '../shared/types'
+import type { Dataset, ErrorCode, HostProbe, ServerItem, SettingsInput, SettingsView, TestResult, VaultEntry, VaultPatch, VaultState } from '../shared/types'
 import { EMPTY_FILTERS, type Filters } from './lib/data'
 
 export interface UiError {
@@ -8,6 +8,22 @@ export interface UiError {
 }
 
 export type Verified = TestResult | { status: 'testing' }
+
+export interface FmTarget {
+  hostId: string
+  host: string
+  port: number
+  label: string
+  // Shift+klik: langsung minta kredensial manual.
+  forceCreds: boolean
+}
+
+export interface PromptState {
+  message: string
+  value: string
+  okText: string
+  resolve: (v: string | null) => void
+}
 
 const TEST_BATCH = 8
 
@@ -69,6 +85,15 @@ interface State {
   checking: boolean
   unlockOpen: boolean
   managerOpen: boolean
+  // Dijalankan setelah vault berhasil dibuka (mis. membuka file manager yang diminta saat terkunci).
+  afterUnlock: (() => void) | null
+
+  fm: FmTarget | null
+  prompt: PromptState | null
+  openFm: (item: ServerItem, forceCreds?: boolean) => void
+  closeFm: () => void
+  askText: (message: string, value?: string, okText?: string) => Promise<string | null>
+  resolvePrompt: (v: string | null) => void
 
   refreshVault: () => Promise<void>
   openVault: () => void
@@ -125,6 +150,39 @@ export const useStore = create<State>((set, get) => ({
   checking: false,
   unlockOpen: false,
   managerOpen: false,
+  afterUnlock: null,
+  fm: null,
+  prompt: null,
+
+  // File manager butuh vault terbuka; bila terkunci, minta master password dulu lalu lanjutkan.
+  openFm(item, forceCreds = false) {
+    if (!item.ssh || !item.hostId) return
+    const target: FmTarget = {
+      hostId: item.hostId,
+      host: item.ssh.host,
+      port: item.ssh.port,
+      label: `${item.kota_kabupaten} (${item.hostId})`,
+      forceCreds
+    }
+    const run = () => set({ fm: target })
+    if (get().vault?.unlocked) run()
+    else set({ unlockOpen: true, afterUnlock: run })
+  },
+
+  closeFm() {
+    set({ fm: null })
+  },
+
+  // window.prompt tidak didukung Electron, jadi dialog input dirender sendiri.
+  askText(message, value = '', okText = 'OK') {
+    return new Promise<string | null>((resolve) => set({ prompt: { message, value, okText, resolve } }))
+  },
+
+  resolvePrompt(v) {
+    const p = get().prompt
+    set({ prompt: null })
+    p?.resolve(v)
+  },
 
   // Dipanggil berkala (polling): sinkronkan status vault; saat terkunci, buang semua data kredensial dari memori UI.
   async refreshVault() {
@@ -149,20 +207,24 @@ export const useStore = create<State>((set, get) => ({
   },
 
   closeVaultDialogs() {
-    set({ unlockOpen: false, managerOpen: false })
+    set({ unlockOpen: false, managerOpen: false, afterUnlock: null })
   },
 
   async unlockVault(password) {
     const r = await window.api.vault.unlock(password)
     if (!r.ok) return toError(r)
     const l = await window.api.vault.list()
+    const cont = get().afterUnlock
     set({
       vault: r.data,
       vaultAt: Date.now(),
       entries: l.ok ? Object.fromEntries(l.data.map((e) => [e.id, e])) : {},
       unlockOpen: false,
-      managerOpen: true
+      // Bila ada aksi tertunda (mis. buka file manager), jangan membuka manajer vault.
+      managerOpen: !cont,
+      afterUnlock: null
     })
+    cont?.()
     return null
   },
 

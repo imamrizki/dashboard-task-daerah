@@ -127,6 +127,17 @@ export function forgetHostKey(id: string): true {
 
 export const checkHosts = probeHosts
 
+// Dipakai SFTP: kredensial hanya boleh dibaca main process saat vault terbuka.
+export function requireUnlocked(): void {
+  getVault().list()
+}
+
+export const getCred = (id: string) => getVault().get(id)
+
+export function saveCred(id: string, cred: { username: string; password: string; privateKeyPath: string; passphrase: string }): void {
+  getVault().merge([id], cred)
+}
+
 // Timer auto-lock + kunci saat layar Windows dikunci / komputer tidur.
 export function startVaultTimers(): void {
   setInterval(() => {

@@ -93,6 +93,15 @@ export interface TestCred {
 
 const MAX_KEY_BYTES = 1024 * 1024
 
+export function readPrivateKey(path: string): Buffer {
+  try {
+    if (statSync(path).size > MAX_KEY_BYTES) throw new Error('terlalu besar')
+    return readFileSync(path)
+  } catch {
+    throw new AppError('INVALID', `Private key tidak bisa dibaca: ${path}`)
+  }
+}
+
 // Satu percobaan login per host (tanpa membuka SFTP/shell).
 export async function testHost(id: string, cred: TestCred | null, store: KnownHostsStore): Promise<TestResult> {
   const m = /^(.+):(\d{1,5})$/.exec(id)
@@ -103,10 +112,9 @@ export async function testHost(id: string, cred: TestCred | null, store: KnownHo
   let privateKey: Buffer | undefined
   if (cred.privateKeyPath) {
     try {
-      if (statSync(cred.privateKeyPath).size > MAX_KEY_BYTES) throw new Error('terlalu besar')
-      privateKey = readFileSync(cred.privateKeyPath)
-    } catch {
-      return { status: 'error', message: `Private key tidak bisa dibaca: ${cred.privateKeyPath}` }
+      privateKey = readPrivateKey(cred.privateKeyPath)
+    } catch (e) {
+      return { status: 'error', message: (e as Error).message }
     }
   }
 

@@ -14,5 +14,5 @@
     "noEmit": true,
     "composite": false
   },
-  "include": ["electron/**/*.ts", "shared/**/*.ts", "electron.vite.config.ts", "vitest.config.ts"]
+  "include": ["electron/**/*.ts", "shared/**/*.ts", "test-utils/**/*.d.mts", "electron.vite.config.ts", "vitest.config.ts"]
 }

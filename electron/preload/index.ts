@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { Api } from '../../shared/ipc'
 
 const invoke = <T>(channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as Promise<T>
@@ -22,7 +22,22 @@ const api: Api = {
     writeText: (text) => invoke('clipboard:write', text)
   },
   files: {
-    saveCsv: (csv) => invoke('files:saveCsv', csv)
+    saveCsv: (csv) => invoke('files:saveCsv', csv),
+    pathFor: (file) => webUtils.getPathForFile(file)
+  },
+  sftp: {
+    connect: (req) => invoke('sftp:connect', req),
+    disconnect: (sid) => invoke('sftp:disconnect', sid),
+    list: (sid, path) => invoke('sftp:list', sid, path),
+    mkdir: (sid, path) => invoke('sftp:mkdir', sid, path),
+    touch: (sid, path) => invoke('sftp:touch', sid, path),
+    rename: (sid, from, to) => invoke('sftp:rename', sid, from, to),
+    remove: (sid, paths) => invoke('sftp:remove', sid, paths),
+    chmod: (sid, path, mode) => invoke('sftp:chmod', sid, path, mode),
+    download: (sid, remote) => invoke('sftp:download', sid, remote),
+    upload: (sid, dir, paths) => invoke('sftp:upload', sid, dir, paths),
+    edit: (sid, path) => invoke('sftp:edit', sid, path),
+    events: (sid) => invoke('sftp:events', sid)
   },
   vault: {
     state: () => invoke('vault:state'),

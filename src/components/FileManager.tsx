@@ -1,0 +1,385 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
+import type { ErrorCode, SftpEntry, SftpSession } from '../../shared/types'
+import { baseName, breadcrumbs, fmtDate, fmtSize, joinPath, parentPath } from '../lib/paths'
+import { useStore, type FmTarget } from '../store'
+
+type Phase = 'connecting' | 'creds' | 'ready' | 'failed'
+interface Err {
+  code: ErrorCode
+  message: string
+}
+
+const EVENTS_POLL_MS = 2000
+
+export function FileManager({ target }: { target: FmTarget }) {
+  const closeFm = useStore((s) => s.closeFm)
+  const showToast = useStore((s) => s.showToast)
+  const askText = useStore((s) => s.askText)
+
+  const [phase, setPhase] = useState<Phase>(target.forceCreds ? 'creds' : 'connecting')
+  const [error, setError] = useState<Err | null>(null)
+  const [session, setSession] = useState<SftpSession | null>(null)
+  const sidRef = useRef<string | null>(null)
+  const closedRef = useRef(false)
+  const [dir, setDir] = useState('/')
+  const [entries, setEntries] = useState<SftpEntry[]>([])
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const [busy, setBusy] = useState<string | null>(null)
+  const [pathInput, setPathInput] = useState('/')
+  const [dragging, setDragging] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [creds, setCreds] = useState({ username: '', password: '', privateKeyPath: '', passphrase: '', save: true })
+
+  // ---- koneksi ----
+  const connect = useCallback(
+    async (withCreds: boolean) => {
+      setPhase('connecting')
+      setError(null)
+      const manual = withCreds
+        ? {
+            username: creds.username || undefined,
+            password: creds.password || undefined,
+            privateKeyPath: creds.privateKeyPath || undefined,
+            passphrase: creds.passphrase || undefined,
+            save: creds.save
+          }
+        : {}
+      const r = await window.api.sftp.connect({ hostId: target.hostId, host: target.host, port: target.port, label: target.label, ...manual })
+      if (!r.ok) {
+        setError({ code: r.code, message: r.message })
+        setPhase(r.code === 'NEED_CREDS' || r.code === 'SSH_AUTH' ? 'creds' : 'failed')
+        return
+      }
+      if (closedRef.current) {
+        void window.api.sftp.disconnect(r.data.sid) // dialog sudah ditutup selagi menyambung
+        return
+      }
+      sidRef.current = r.data.sid
+      setSession(r.data)
+      setPhase('ready')
+      setCreds((c) => ({ ...c, password: '', passphrase: '' }))
+      await load(r.data.sid, r.data.home)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [creds, target]
+  )
+
+  useEffect(() => {
+    closedRef.current = false
+    if (!target.forceCreds) void connect(false)
+    return () => {
+      closedRef.current = true
+      if (sidRef.current) void window.api.sftp.disconnect(sidRef.current)
+      sidRef.current = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // ---- daftar berkas ----
+  const load = useCallback(
+    async (sid: string, path: string) => {
+      setBusy('Memuat…')
+      const r = await window.api.sftp.list(sid, path)
+      setBusy(null)
+      if (!r.ok) {
+        if (r.code === 'NO_SESSION') {
+          setError({ code: r.code, message: r.message })
+          setPhase('failed')
+        } else showToast(r.message)
+        return
+      }
+      setDir(r.data.path)
+      setPathInput(r.data.path)
+      setEntries(r.data.entries)
+      setSel(new Set())
+    },
+    [showToast]
+  )
+
+  const sid = session?.sid ?? ''
+  const reload = () => load(sid, dir)
+
+  // Hasil unggah-balik dari "Edit di VS Code".
+  useEffect(() => {
+    if (phase !== 'ready' || !sid) return
+    const t = setInterval(async () => {
+      const r = await window.api.sftp.events(sid)
+      if (!r.ok) return
+      for (const ev of r.data) showToast(ev.ok ? `Tersimpan ke server: ${baseName(ev.path)}` : `Gagal menyimpan ${baseName(ev.path)}: ${ev.error ?? ''}`)
+    }, EVENTS_POLL_MS)
+    return () => clearInterval(t)
+  }, [phase, sid, showToast])
+
+  // ---- seleksi ----
+  const byName = useMemo(() => new Map(entries.map((e) => [e.name, e])), [entries])
+  const selected = useMemo(() => [...sel].map((n) => byName.get(n)).filter((e): e is SftpEntry => !!e), [sel, byName])
+  const one = selected.length === 1 ? selected[0] : null
+
+  const clickRow = (e: MouseEvent, name: string) =>
+    setSel((s) => {
+      const n = new Set(e.ctrlKey || e.metaKey ? s : [])
+      if (e.ctrlKey || e.metaKey) {
+        if (n.has(name)) n.delete(name)
+        else n.add(name)
+      } else n.add(name)
+      return n
+    })
+
+  const open = (en: SftpEntry) => {
+    if (en.dir) void load(sid, joinPath(dir, en.name))
+    else void edit(en)
+  }
+
+  // ---- aksi ----
+  const run = async (label: string, fn: () => Promise<{ ok: true } | { ok: false; message: string }>, okMsg?: string) => {
+    setBusy(label)
+    const r = await fn()
+    setBusy(null)
+    if (!r.ok) {
+      showToast(r.message)
+      return false
+    }
+    if (okMsg) showToast(okMsg)
+    return true
+  }
+
+  const newFolder = async () => {
+    const name = (await askText('Nama folder baru', '', 'Buat'))?.trim()
+    if (name && (await run('Membuat folder…', () => window.api.sftp.mkdir(sid, joinPath(dir, name))))) await reload()
+  }
+
+  const newFile = async () => {
+    const name = (await askText('Nama berkas baru', '', 'Buat'))?.trim()
+    if (name && (await run('Membuat berkas…', () => window.api.sftp.touch(sid, joinPath(dir, name))))) await reload()
+  }
+
+  const rename = async () => {
+    if (!one) return
+    const name = (await askText(`Ganti nama "${one.name}"`, one.name, 'Ganti'))?.trim()
+    if (!name || name === one.name) return
+    if (byName.has(name) && !window.confirm(`"${name}" sudah ada. Rename gagal bila tujuan sudah ada. Lanjutkan mencoba?`)) return
+    if (await run('Mengganti nama…', () => window.api.sftp.rename(sid, joinPath(dir, one.name), joinPath(dir, name)))) await reload()
+  }
+
+  const chmod = async () => {
+    if (selected.length === 0) return
+    const mode = (await askText(`Mode (oktal) untuk ${selected.length === 1 ? `"${selected[0].name}"` : `${selected.length} item`}`, selected[0].mode.slice(-3), 'Terapkan'))?.trim()
+    if (!mode) return
+    let ok = true
+    for (const en of selected) ok = (await run('Mengubah izin…', () => window.api.sftp.chmod(sid, joinPath(dir, en.name), mode))) && ok
+    if (ok) showToast('Izin diubah')
+    await reload()
+  }
+
+  const remove = async () => {
+    if (selected.length === 0) return
+    const names = selected.map((e) => e.name)
+    const label = names.length === 1 ? `"${names[0]}"` : `${names.length} item`
+    const hasDir = selected.some((e) => e.dir)
+    if (!window.confirm(`Hapus ${label}${hasDir ? ' beserta seluruh isinya' : ''} dari server?\n\nTindakan ini tidak bisa dibatalkan.`)) return
+    if (await run('Menghapus…', () => window.api.sftp.remove(sid, names.map((n) => joinPath(dir, n))), 'Dihapus')) await reload()
+    else await reload()
+  }
+
+  const download = async () => {
+    if (!one || one.dir) return
+    setBusy('Mengunduh…')
+    const r = await window.api.sftp.download(sid, joinPath(dir, one.name))
+    setBusy(null)
+    if (!r.ok) showToast(r.message)
+    else if (r.data.saved) showToast(`Tersimpan: ${r.data.path}`)
+  }
+
+  const edit = async (en: SftpEntry | null = one) => {
+    if (!en || en.dir) return
+    setBusy('Membuka di VS Code…')
+    const r = await window.api.sftp.edit(sid, joinPath(dir, en.name))
+    setBusy(null)
+    showToast(r.ok ? 'Dibuka di VS Code. Setiap simpan diunggah otomatis.' : r.message)
+  }
+
+  const upload = async (paths?: string[]) => {
+    if (paths) {
+      const clash = paths.map(baseName).filter((n) => byName.has(n))
+      if (clash.length && !window.confirm(`Berkas berikut sudah ada dan akan ditimpa:\n\n${clash.slice(0, 10).join('\n')}${clash.length > 10 ? '\n…' : ''}\n\nLanjutkan?`)) return
+    }
+    setBusy('Mengunggah…')
+    setNotice(null)
+    const r = await window.api.sftp.upload(sid, dir, paths)
+    setBusy(null)
+    if (!r.ok) return showToast(r.message)
+    const { done, failed } = r.data
+    if (done.length) showToast(`${done.length} berkas diunggah`)
+    if (failed.length) setNotice(`Gagal: ${failed.map((f) => `${f.name} (${f.error})`).join('; ')}`)
+    if (done.length || failed.length) await reload()
+  }
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault()
+    setDragging(false)
+    if (phase !== 'ready' || busy) return
+    const paths = [...e.dataTransfer.files].map((f) => window.api.files.pathFor(f)).filter(Boolean)
+    if (paths.length) void upload(paths)
+  }
+
+  const goPath = (e: FormEvent) => {
+    e.preventDefault()
+    if (pathInput.trim()) void load(sid, pathInput.trim())
+  }
+
+  const forgetAndRetry = async () => {
+    if (!window.confirm(`Lupakan host key ${target.hostId} dan sambung ulang?\n\nLakukan hanya jika server memang diganti/diinstal ulang.`)) return
+    await window.api.vault.forgetHostKey(target.hostId)
+    void connect(false)
+  }
+
+  // ---- tampilan ----
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label="File manager">
+      <div
+        className={`modal fm ${dragging ? 'dragging' : ''}`}
+        onDragOver={(e) => {
+          if (phase === 'ready') {
+            e.preventDefault()
+            setDragging(true)
+          }
+        }}
+        onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
+        onDrop={onDrop}
+      >
+        <div className="actions">
+          <h2>📁 {target.label}</h2>
+          {session && <span className="muted small">login sebagai {session.label.split('@')[0]}</span>}
+          <span className="spacer" />
+          <button onClick={closeFm}>Tutup</button>
+        </div>
+
+        {phase === 'connecting' && <div className="empty">Menyambung ke {target.hostId}…</div>}
+
+        {phase === 'failed' && (
+          <div className="empty">
+            <div className="notice err">{error?.message}</div>
+            <div className="actions">
+              {error?.code === 'SSH_HOSTKEY' && <button onClick={() => void forgetAndRetry()}>Lupakan host key &amp; coba lagi</button>}
+              <button onClick={() => void connect(false)}>Coba lagi</button>
+              <button onClick={() => setPhase('creds')}>Isi kredensial manual</button>
+            </div>
+          </div>
+        )}
+
+        {phase === 'creds' && (
+          <form
+            className="creds"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void connect(true)
+            }}
+          >
+            <p className="hint">Kredensial untuk {target.hostId}. Kolom kosong memakai nilai tersimpan di vault.</p>
+            {error && <div className="notice err">{error.message}</div>}
+            <div className="grid4">
+              <input placeholder="Username" value={creds.username} onChange={(e) => setCreds({ ...creds, username: e.target.value })} autoFocus autoComplete="off" aria-label="Username" />
+              <input type="password" placeholder="Password" value={creds.password} onChange={(e) => setCreds({ ...creds, password: e.target.value })} autoComplete="new-password" aria-label="Password" />
+              <input placeholder="Path private key (OpenSSH)" value={creds.privateKeyPath} onChange={(e) => setCreds({ ...creds, privateKeyPath: e.target.value })} aria-label="Path private key" />
+              <input type="password" placeholder="Passphrase key" value={creds.passphrase} onChange={(e) => setCreds({ ...creds, passphrase: e.target.value })} autoComplete="new-password" aria-label="Passphrase" />
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={creds.save} onChange={(e) => setCreds({ ...creds, save: e.target.checked })} />
+              Simpan ke vault bila login berhasil
+            </label>
+            <div className="actions">
+              <span className="spacer" />
+              <button type="submit" className="primary">
+                Sambung
+              </button>
+            </div>
+          </form>
+        )}
+
+        {phase === 'ready' && (
+          <>
+            <form className="actions pathbar" onSubmit={goPath}>
+              <button type="button" onClick={() => void load(sid, parentPath(dir))} disabled={dir === '/'} title="Naik satu folder" aria-label="Naik satu folder">
+                ⬆
+              </button>
+              <button type="button" onClick={() => void reload()} title="Muat ulang" aria-label="Muat ulang">
+                🔄
+              </button>
+              <input className="search" value={pathInput} onChange={(e) => setPathInput(e.target.value)} aria-label="Path" spellCheck={false} />
+              <button type="submit">Buka</button>
+            </form>
+            <nav className="crumbs" aria-label="Lokasi">
+              {breadcrumbs(dir).map((c, i) => (
+                <button key={c.path} className="link-btn" onClick={() => void load(sid, c.path)}>
+                  {i === 0 ? '/' : c.label}
+                </button>
+              ))}
+            </nav>
+
+            <div className="actions fm-tools">
+              <button onClick={() => void newFolder()}>📁＋ Folder</button>
+              <button onClick={() => void newFile()}>📄＋ Berkas</button>
+              <button onClick={() => void upload()}>⬆ Unggah</button>
+              <button onClick={() => void download()} disabled={!one || one.dir}>
+                ⬇ Unduh
+              </button>
+              <button onClick={() => void edit()} disabled={!one || one.dir} title="Buka di VS Code; setiap simpan diunggah otomatis">
+                ✏️ Edit
+              </button>
+              <button onClick={() => void rename()} disabled={!one}>
+                Ganti nama
+              </button>
+              <button onClick={() => void chmod()} disabled={selected.length === 0}>
+                🔒 chmod
+              </button>
+              <button onClick={() => void remove()} disabled={selected.length === 0}>
+                🗑 Hapus
+              </button>
+              <span className="spacer" />
+              <span className="muted small">{busy ?? `${entries.length} item${selected.length ? `, ${selected.length} dipilih` : ''}`}</span>
+            </div>
+
+            {notice && (
+              <div className="notice err" role="alert">
+                {notice}
+              </div>
+            )}
+
+            <div className="table-wrap fm-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nama</th>
+                    <th>Ukuran</th>
+                    <th>Diubah</th>
+                    <th>Izin</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {entries.map((en) => (
+                    <tr key={en.name} className={sel.has(en.name) ? 'selected' : ''} onClick={(e) => clickRow(e, en.name)} onDoubleClick={() => open(en)}>
+                      <td>
+                        {en.dir ? '📁' : en.link ? '🔗' : '📄'} {en.name}
+                      </td>
+                      <td className="muted">{en.dir ? '' : fmtSize(en.size)}</td>
+                      <td className="muted">{fmtDate(en.mtime)}</td>
+                      <td className="mono muted">{en.mode}</td>
+                    </tr>
+                  ))}
+                  {entries.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="muted center-cell">
+                        Folder kosong. Seret berkas ke sini untuk mengunggah.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {dragging && <div className="drop-hint">Lepas untuk mengunggah ke {dir}</div>}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

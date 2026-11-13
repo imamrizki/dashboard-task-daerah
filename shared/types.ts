@@ -103,6 +103,11 @@ export type ErrorCode =
   | 'SSH_AUTH'
   | 'SSH_HOSTKEY'
   | 'SSH_CONNECT'
+  | 'NEED_CREDS'
+  | 'NO_SESSION'
+  | 'NO_VSCODE'
+  | 'TOO_LARGE'
+  | 'SFTP'
   | 'UNKNOWN'
 
 export type Result<T> = { ok: true; data: T } | { ok: false; code: ErrorCode; message: string }
@@ -149,6 +154,56 @@ export interface TestResult {
   status: TestStatus
   ms?: number
   message?: string
+}
+
+// ---- SFTP ----
+
+export interface SftpEntry {
+  name: string
+  dir: boolean
+  link: boolean
+  size: number
+  mtime: number
+  // Oktal 4 digit, mis. "0644".
+  mode: string
+}
+
+export interface SftpListing {
+  path: string
+  entries: SftpEntry[]
+}
+
+export interface SftpConnectReq {
+  // Kunci vault; harus sama dengan `${host}:${port}`.
+  hostId: string
+  host: string
+  port: number
+  label?: string
+  // Opsional: menimpa kredensial vault (isian manual).
+  username?: string
+  password?: string
+  privateKeyPath?: string
+  passphrase?: string
+  // Simpan kredensial yang berhasil dipakai ke vault.
+  save?: boolean
+}
+
+export interface SftpSession {
+  sid: string
+  label: string
+  home: string
+}
+
+export interface SftpEvent {
+  path: string
+  ok: boolean
+  error?: string
+  time: number
+}
+
+export interface TransferSummary {
+  done: string[]
+  failed: { name: string; error: string }[]
 }
 
 export interface HostProbe {

@@ -1,8 +1,10 @@
 import type { ServerItem } from '../../shared/types'
 import { dbEngine, hostLabel } from '../lib/data'
+import { useStore } from '../store'
 import { CopyButton } from './CopyButton'
 
 export function TableView({ groups }: { groups: [string, ServerItem[]][] }) {
+  const openFm = useStore((s) => s.openFm)
   let no = 0
   return (
     <div className="table-wrap">
@@ -41,6 +43,11 @@ export function TableView({ groups }: { groups: [string, ServerItem[]][] }) {
                   <td>
                     <span className="mono">{ssh || '-'}</span>
                     {ssh && <CopyButton text={ssh} message="Host SSH disalin!" title="Salin IP:Port SSH" />}
+                    {ssh && (
+                      <button className="sc-btn" onClick={(e) => openFm(i, e.shiftKey)} title="File manager SFTP (Shift+klik = isi kredensial manual)">
+                        📁 File
+                      </button>
+                    )}
                   </td>
                   <td>
                     <span className="mono">{db || '-'}</span> {db && <span className="muted small">({dbEngine(i)})</span>}

@@ -4,8 +4,13 @@ import type {
   Result,
   SettingsInput,
   SettingsView,
+  SftpConnectReq,
+  SftpEvent,
+  SftpListing,
+  SftpSession,
   TestInfo,
   TestResult,
+  TransferSummary,
   VaultEntry,
   VaultPatch,
   VaultReveal,
@@ -34,6 +39,8 @@ export interface Api {
   files: {
     // Menampilkan dialog simpan native. saved=false bila pengguna membatalkan.
     saveCsv(csv: string): Promise<Result<{ saved: boolean; path?: string }>>
+    // Path lokal dari File hasil drag & drop (satu-satunya cara resmi di renderer ber-isolasi).
+    pathFor(file: File): string
   }
   vault: {
     // Polling status tidak dihitung sebagai aktivitas (agar auto-lock tetap berjalan).
@@ -50,6 +57,24 @@ export interface Api {
     // Satu percobaan login per host (tanpa SFTP/shell); maksimal 16 id per panggilan.
     test(ids: string[]): Promise<Result<Record<string, TestResult>>>
     forgetHostKey(id: string): Promise<Result<true>>
+  }
+  sftp: {
+    // Butuh vault terbuka. Tanpa kredensial di vault/isian -> galat NEED_CREDS.
+    connect(req: SftpConnectReq): Promise<Result<SftpSession>>
+    disconnect(sid: string): Promise<Result<true>>
+    list(sid: string, path: string): Promise<Result<SftpListing>>
+    mkdir(sid: string, path: string): Promise<Result<true>>
+    touch(sid: string, path: string): Promise<Result<true>>
+    rename(sid: string, from: string, to: string): Promise<Result<true>>
+    remove(sid: string, paths: string[]): Promise<Result<true>>
+    chmod(sid: string, path: string, mode: string): Promise<Result<true>>
+    // Dialog simpan native.
+    download(sid: string, remotePath: string): Promise<Result<{ saved: boolean; path?: string }>>
+    // localPaths dihilangkan -> dialog pilih file native; diisi -> dari drag & drop.
+    upload(sid: string, remoteDir: string, localPaths?: string[]): Promise<Result<TransferSummary>>
+    // Unduh ke folder temp, buka di VS Code, unggah balik otomatis saat disimpan.
+    edit(sid: string, remotePath: string): Promise<Result<true>>
+    events(sid: string): Promise<Result<SftpEvent[]>>
   }
   hosts: {
     // Cek TCP saja (tanpa login), aman dari lockout.
