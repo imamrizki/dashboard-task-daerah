@@ -50,7 +50,7 @@ legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
 |---|---|
 | 0-1 Scaffold Electron + Vite + React + TS, IPC | selesai |
 | 2 Layanan sinkron, pengaturan, cache terenkripsi | selesai |
-| 3 UI lengkap (KPI, kartu, statistik, tema, ekspor CSV, tautan) | belum (UI sekarang minimal) |
+| 3 UI lengkap (KPI, filter, kartu/tabel/statistik, tema, ekspor CSV, tautan, salin) | selesai |
 | 4 Vault + tes koneksi | belum |
 | 5 File manager SFTP | belum |
 | 6 Terminal | belum |

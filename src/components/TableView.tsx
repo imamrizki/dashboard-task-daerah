@@ -1,0 +1,57 @@
+import type { ServerItem } from '../../shared/types'
+import { dbEngine, hostLabel } from '../lib/data'
+import { CopyButton } from './CopyButton'
+
+export function TableView({ groups }: { groups: [string, ServerItem[]][] }) {
+  let no = 0
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>No</th>
+            <th>Produk</th>
+            <th>Kota / Kabupaten</th>
+            <th>Kode Area</th>
+            <th>Versi</th>
+            <th>Server</th>
+            <th>SSH (IP:Port)</th>
+            <th>Database (IP:Port)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {groups.flatMap(([, list]) =>
+            list.map((i) => {
+              no++
+              const ssh = hostLabel(i.ssh)
+              const db = hostLabel(i.db)
+              return (
+                <tr key={i.id}>
+                  <td className="muted">{no}</td>
+                  <td>
+                    <strong>{i.produk}</strong>
+                  </td>
+                  <td>
+                    <strong>{i.kota_kabupaten}</strong>
+                    {i.nama && <div className="muted small">👤 {i.nama}</div>}
+                  </td>
+                  <td>{i.kode_area || '-'}</td>
+                  <td>{i.versi || '-'}</td>
+                  <td>{i.server || '-'}</td>
+                  <td>
+                    <span className="mono">{ssh || '-'}</span>
+                    {ssh && <CopyButton text={ssh} message="Host SSH disalin!" title="Salin IP:Port SSH" />}
+                  </td>
+                  <td>
+                    <span className="mono">{db || '-'}</span> {db && <span className="muted small">({dbEngine(i)})</span>}
+                    {db && <CopyButton text={db} message="Database disalin!" title="Salin IP:Port DB" />}
+                  </td>
+                </tr>
+              )
+            })
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}

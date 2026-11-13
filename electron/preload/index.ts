@@ -17,6 +17,12 @@ const api: Api = {
   },
   shell: {
     openExternal: (url) => invoke('shell:openExternal', url)
+  },
+  clipboard: {
+    writeText: (text) => invoke('clipboard:write', text)
+  },
+  files: {
+    saveCsv: (csv) => invoke('files:saveCsv', csv)
   }
 }
 

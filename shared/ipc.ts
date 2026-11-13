@@ -16,4 +16,11 @@ export interface Api {
   shell: {
     openExternal(url: string): Promise<Result<true>>
   }
+  clipboard: {
+    writeText(text: string): Promise<Result<true>>
+  }
+  files: {
+    // Menampilkan dialog simpan native. saved=false bila pengguna membatalkan.
+    saveCsv(csv: string): Promise<Result<{ saved: boolean; path?: string }>>
+  }
 }
