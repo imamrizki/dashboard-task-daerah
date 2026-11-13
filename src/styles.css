@@ -602,6 +602,124 @@ details .row {
   margin-bottom: 8px;
 }
 
+/* ---- vault ---- */
+.modal.wide {
+  width: min(1100px, 100%);
+  height: min(780px, 100%);
+}
+
+.grid4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+fieldset.bulk {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 0;
+}
+
+fieldset.bulk legend {
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.vault-table {
+  flex: 1;
+  min-height: 160px;
+  overflow: auto;
+}
+
+.vault-table th {
+  position: sticky;
+  top: 0;
+}
+
+td.wrap {
+  white-space: normal;
+  max-width: 260px;
+}
+
+td.center-cell {
+  text-align: center;
+  padding: 24px;
+}
+
+.revealed {
+  margin-top: 2px;
+  color: var(--accent-amber);
+  user-select: all;
+}
+
+.st-ok {
+  color: var(--ok-text);
+}
+
+.st-bad {
+  color: var(--err-text);
+}
+
+.st-warn {
+  color: var(--warn-text);
+}
+
+.link-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent-blue);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.badge-ok {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.badge-bad {
+  background: var(--err-bg);
+  color: var(--err-text);
+}
+
+.card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.card.is-ready {
+  border-color: color-mix(in srgb, var(--ok-text) 45%, var(--border));
+}
+
+.card.is-bad {
+  border-color: color-mix(in srgb, var(--err-text) 55%, var(--border));
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.5;
+  flex: none;
+}
+
+.dot.up {
+  background: var(--accent-green);
+  opacity: 1;
+}
+
+.dot.down {
+  background: var(--err-text);
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toast {
     transition: none;

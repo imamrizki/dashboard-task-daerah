@@ -2,14 +2,17 @@ import type { HostRef, ServerItem } from '../../shared/types'
 
 export type DbFilter = 'ALL' | '3306' | '1521'
 
+export type CredFilter = 'ALL' | 'ready' | 'none'
+
 export interface Filters {
   query: string
   product: string
   server: string
   db: DbFilter
+  cred: CredFilter
 }
 
-export const EMPTY_FILTERS: Filters = { query: '', product: 'ALL', server: 'ALL', db: 'ALL' }
+export const EMPTY_FILTERS: Filters = { query: '', product: 'ALL', server: 'ALL', db: 'ALL', cred: 'ALL' }
 
 export const hostLabel = (h: HostRef | null): string => (h ? `${h.host}:${h.port}` : '')
 
@@ -17,12 +20,14 @@ export const hostLabel = (h: HostRef | null): string => (h ? `${h.host}:${h.port
 export const dbPort = (i: ServerItem): number => i.db?.port ?? 3306
 export const dbEngine = (i: ServerItem): 'Oracle' | 'MySQL' => (dbPort(i) === 1521 ? 'Oracle' : 'MySQL')
 
-export function filterItems(items: ServerItem[], f: Filters): ServerItem[] {
+// isReady hanya diberikan saat vault terbuka; tanpa itu filter kredensial diabaikan.
+export function filterItems(items: ServerItem[], f: Filters, isReady?: (i: ServerItem) => boolean): ServerItem[] {
   const q = f.query.trim().toLowerCase()
   return items.filter((i) => {
     if (f.product !== 'ALL' && i.produk !== f.product) return false
     if (f.server !== 'ALL' && i.server !== f.server) return false
     if (f.db !== 'ALL' && String(dbPort(i)) !== f.db) return false
+    if (isReady && f.cred !== 'ALL' && isReady(i) !== (f.cred === 'ready')) return false
     if (!q) return true
     const hay = [
       i.kota_kabupaten,

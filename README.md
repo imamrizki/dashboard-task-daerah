@@ -44,6 +44,25 @@ legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
   (`dataset.enc`) dan baris `PASS/Password: ...` di teks bebas di-mask sebelum disimpan.
 - Lokasi data: `%APPDATA%\Dashboard Akses Daerah\`.
 
+## Vault kredensial SSH
+
+- Header **🔐 Vault**: pertama kali membuat vault dengan master password (min. 8 karakter, tidak bisa dipulihkan).
+  Format file `vault.enc` (scrypt + AES-256-GCM) sama dengan dashboard lama, jadi vault lama bisa disalin ke
+  `%APPDATA%\Dashboard Akses Daerah\vault.enc` dan dibuka dengan master password yang sama.
+- Kredensial disimpan **per host (`ip:port` SSH)**: satu login berlaku untuk semua produk/daerah di server yang sama.
+- **Auto-lock** setelah 5 menit tanpa aktivitas (ubah dengan variabel lingkungan `VAULT_IDLE_MIN`), saat layar Windows
+  dikunci, dan saat komputer tidur. Hitung mundur tampil di tombol Vault.
+- Manajer vault: filter (pencarian, jenis server, produk, status), isi massal (kolom kosong tidak mengubah nilai lama),
+  impor CSV `host[:port],username,password[,path_key]` (host tanpa port berlaku untuk semua port IP tersebut),
+  tampilkan kredensial sementara (👁, 10 detik), hapus, ubah master password.
+- **🧪 Test koneksi**: satu percobaan login per server (tanpa SFTP/shell), 8 server sekaligus, bisa dihentikan.
+  Hasil: Berhasil / Login gagal / Tidak terjangkau / Host key berubah. Hasil hanya di memori dan dihapus bila kredensial
+  berubah. Login gagal tercatat di server, jadi hindari mengulang pada kredensial yang sudah diketahui salah.
+- **Host key** dicatat saat pertama konek (`known_hosts.json`); jika berubah, koneksi ditolak **sebelum password dikirim**.
+  Gunakan "lupakan" di manajer vault hanya bila server memang diganti.
+- **📡 Cek koneksi** di toolbar: tes TCP ke port SSH (tanpa login, aman dari lockout). Kartu yang sudah punya
+  kredensial ditandai "Siap konek"; filter *Kredensial* aktif saat vault terbuka.
+
 ## Status migrasi
 
 | Fase | Status |
@@ -51,7 +70,7 @@ legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
 | 0-1 Scaffold Electron + Vite + React + TS, IPC | selesai |
 | 2 Layanan sinkron, pengaturan, cache terenkripsi | selesai |
 | 3 UI lengkap (KPI, filter, kartu/tabel/statistik, tema, ekspor CSV, tautan, salin) | selesai |
-| 4 Vault + tes koneksi | belum |
+| 4 Vault + tes koneksi | selesai |
 | 5 File manager SFTP | belum |
 | 6 Terminal | belum |
 | 7 Packaging (installer NSIS + portable) | belum |

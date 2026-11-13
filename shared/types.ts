@@ -98,10 +98,60 @@ export type ErrorCode =
   | 'INCOMPLETE'
   | 'STORAGE'
   | 'FORBIDDEN'
+  | 'VAULT_LOCKED'
+  | 'VAULT_AUTH'
+  | 'SSH_AUTH'
+  | 'SSH_HOSTKEY'
+  | 'SSH_CONNECT'
   | 'UNKNOWN'
 
 export type Result<T> = { ok: true; data: T } | { ok: false; code: ErrorCode; message: string }
 
 export interface TestInfo {
   total: number
+}
+
+// ---- Vault kredensial SSH (kunci entri = "host:port" SSH) ----
+
+export interface VaultState {
+  exists: boolean
+  unlocked: boolean
+  // Sisa waktu sebelum auto-lock (ms); 0 bila terkunci.
+  msLeft: number
+}
+
+// Tanpa rahasia: hanya penanda apakah password/passphrase ada.
+export interface VaultEntry {
+  id: string
+  username: string
+  hasPassword: boolean
+  privateKeyPath: string
+  hasPassphrase: boolean
+}
+
+// Kolom kosong/undefined mempertahankan nilai lama.
+export interface VaultPatch {
+  username?: string
+  password?: string
+  privateKeyPath?: string
+  passphrase?: string
+}
+
+export interface VaultReveal {
+  username: string
+  password: string
+  passphrase: string
+}
+
+export type TestStatus = 'ok' | 'auth' | 'unreachable' | 'hostkey' | 'error' | 'nocred'
+
+export interface TestResult {
+  status: TestStatus
+  ms?: number
+  message?: string
+}
+
+export interface HostProbe {
+  ip: string
+  port: number
 }

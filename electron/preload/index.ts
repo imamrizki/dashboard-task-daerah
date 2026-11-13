@@ -23,6 +23,22 @@ const api: Api = {
   },
   files: {
     saveCsv: (csv) => invoke('files:saveCsv', csv)
+  },
+  vault: {
+    state: () => invoke('vault:state'),
+    unlock: (password) => invoke('vault:unlock', password),
+    lock: () => invoke('vault:lock'),
+    list: () => invoke('vault:list'),
+    reveal: (id) => invoke('vault:reveal', id),
+    bulkSet: (ids, patch) => invoke('vault:bulkSet', ids, patch),
+    importEntries: (entries) => invoke('vault:import', entries),
+    remove: (ids) => invoke('vault:remove', ids),
+    changePassword: (o, n) => invoke('vault:changePassword', o, n),
+    test: (ids) => invoke('vault:test', ids),
+    forgetHostKey: (id) => invoke('vault:forgetHostKey', id)
+  },
+  hosts: {
+    check: (hosts) => invoke('hosts:check', hosts)
   }
 }
 

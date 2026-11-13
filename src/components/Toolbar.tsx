@@ -1,5 +1,5 @@
 import type { ServerItem } from '../../shared/types'
-import type { DbFilter } from '../lib/data'
+import type { CredFilter, DbFilter } from '../lib/data'
 import { productColor } from '../lib/productColors'
 import { useStore, type View } from '../store'
 
@@ -9,8 +9,16 @@ const VIEWS: { id: View; label: string }[] = [
   { id: 'stats', label: '📈 Statistik' }
 ]
 
-export function Toolbar({ items, shown }: { items: ServerItem[]; shown: number }) {
-  const { filters, view, setFilter, setView } = useStore()
+export function Toolbar({ items, filtered }: { items: ServerItem[]; filtered: ServerItem[] }) {
+  const { filters, view, setFilter, setView, vault, checking, checkReach } = useStore()
+  const shown = filtered.length
+
+  // Cek TCP (tanpa login) untuk host SSH unik dari daftar yang sedang tampil.
+  const checkShown = () => {
+    const seen = new Map<string, { ip: string; port: number }>()
+    for (const i of filtered) if (i.ssh) seen.set(i.hostId!, { ip: i.ssh.host, port: i.ssh.port })
+    void checkReach([...seen.values()])
+  }
 
   const servers = [...new Set(items.map((i) => i.server).filter(Boolean))].sort()
   const products = new Map<string, number>()
@@ -41,6 +49,20 @@ export function Toolbar({ items, shown }: { items: ServerItem[]; shown: number }
           <option value="3306">MySQL (Port 3306)</option>
           <option value="1521">Oracle (Port 1521)</option>
         </select>
+        <select
+          value={filters.cred}
+          onChange={(e) => setFilter({ cred: e.target.value as CredFilter })}
+          disabled={!vault?.unlocked}
+          title={vault?.unlocked ? 'Filter berdasarkan kredensial di vault' : 'Buka vault untuk memakai filter ini'}
+          aria-label="Filter kredensial"
+        >
+          <option value="ALL">Semua Kredensial</option>
+          <option value="ready">✔ Siap konek</option>
+          <option value="none">Belum ada kredensial</option>
+        </select>
+        <button onClick={checkShown} disabled={checking} title="Tes TCP ke port SSH (tanpa login, aman dari lockout)">
+          {checking ? 'Mengecek…' : '📡 Cek koneksi'}
+        </button>
         <div className="segmented" role="tablist" aria-label="Tampilan">
           {VIEWS.map((v) => (
             <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'active' : ''} onClick={() => setView(v.id)}>

@@ -1,11 +1,15 @@
 import { create } from 'zustand'
-import type { Dataset, ErrorCode, SettingsInput, SettingsView } from '../shared/types'
+import type { Dataset, ErrorCode, HostProbe, SettingsInput, SettingsView, TestResult, VaultEntry, VaultPatch, VaultState } from '../shared/types'
 import { EMPTY_FILTERS, type Filters } from './lib/data'
 
 export interface UiError {
   code: ErrorCode
   message: string
 }
+
+export type Verified = TestResult | { status: 'testing' }
+
+const TEST_BATCH = 8
 
 export type View = 'cards' | 'table' | 'stats'
 export type Theme = 'light' | 'dark'
@@ -56,6 +60,28 @@ interface State {
   theme: Theme
   toast: string | null
 
+  vault: VaultState | null
+  vaultAt: number
+  entries: Record<string, VaultEntry>
+  verified: Record<string, Verified>
+  reach: Record<string, boolean>
+  testing: { done: number; total: number } | null
+  checking: boolean
+  unlockOpen: boolean
+  managerOpen: boolean
+
+  refreshVault: () => Promise<void>
+  openVault: () => void
+  closeVaultDialogs: () => void
+  unlockVault: (password: string) => Promise<UiError | null>
+  lockVault: () => Promise<void>
+  bulkSet: (ids: string[], patch: VaultPatch) => Promise<UiError | null>
+  importEntries: (entries: (VaultPatch & { id: string })[]) => Promise<UiError | null>
+  removeEntries: (ids: string[]) => Promise<void>
+  runTests: (ids: string[]) => Promise<void>
+  cancelTests: () => void
+  checkReach: (hosts: HostProbe[]) => Promise<void>
+
   init: () => Promise<void>
   sync: () => Promise<void>
   saveSettings: (input: SettingsInput) => Promise<UiError | null>
@@ -73,6 +99,9 @@ interface State {
 
 let initialized = false
 let toastTimer: ReturnType<typeof setTimeout> | undefined
+let cancelFlag = false
+
+const toError = (r: { code: ErrorCode; message: string }): UiError => ({ code: r.code, message: r.message })
 
 export const useStore = create<State>((set, get) => ({
   ready: false,
@@ -87,6 +116,138 @@ export const useStore = create<State>((set, get) => ({
   theme: initialTheme(),
   toast: null,
 
+  vault: null,
+  vaultAt: 0,
+  entries: {},
+  verified: {},
+  reach: {},
+  testing: null,
+  checking: false,
+  unlockOpen: false,
+  managerOpen: false,
+
+  // Dipanggil berkala (polling): sinkronkan status vault; saat terkunci, buang semua data kredensial dari memori UI.
+  async refreshVault() {
+    const r = await window.api.vault.state()
+    if (!r.ok) return
+    const wasUnlocked = get().vault?.unlocked ?? false
+    set({ vault: r.data, vaultAt: Date.now() })
+    if (!r.data.unlocked) {
+      if (wasUnlocked || Object.keys(get().entries).length > 0) {
+        set({ entries: {}, verified: {}, managerOpen: false })
+        if (wasUnlocked) get().showToast('Vault terkunci')
+      }
+    } else if (!wasUnlocked) {
+      const l = await window.api.vault.list()
+      if (l.ok) set({ entries: Object.fromEntries(l.data.map((e) => [e.id, e])) })
+    }
+  },
+
+  openVault() {
+    if (get().vault?.unlocked) set({ managerOpen: true })
+    else set({ unlockOpen: true })
+  },
+
+  closeVaultDialogs() {
+    set({ unlockOpen: false, managerOpen: false })
+  },
+
+  async unlockVault(password) {
+    const r = await window.api.vault.unlock(password)
+    if (!r.ok) return toError(r)
+    const l = await window.api.vault.list()
+    set({
+      vault: r.data,
+      vaultAt: Date.now(),
+      entries: l.ok ? Object.fromEntries(l.data.map((e) => [e.id, e])) : {},
+      unlockOpen: false,
+      managerOpen: true
+    })
+    return null
+  },
+
+  async lockVault() {
+    const r = await window.api.vault.lock()
+    cancelFlag = true
+    set({ vault: r.ok ? r.data : get().vault, vaultAt: Date.now(), entries: {}, verified: {}, managerOpen: false })
+    get().showToast('Vault dikunci')
+  },
+
+  async bulkSet(ids, patch) {
+    const r = await window.api.vault.bulkSet(ids, patch)
+    if (!r.ok) return toError(r)
+    const l = await window.api.vault.list()
+    // Hasil tes untuk host yang kredensialnya berubah tidak berlaku lagi.
+    const verified = { ...get().verified }
+    for (const id of ids) delete verified[id]
+    set({ entries: l.ok ? Object.fromEntries(l.data.map((e) => [e.id, e])) : get().entries, verified })
+    return null
+  },
+
+  async importEntries(entries) {
+    const r = await window.api.vault.importEntries(entries)
+    if (!r.ok) return toError(r)
+    const l = await window.api.vault.list()
+    const verified = { ...get().verified }
+    for (const e of entries) delete verified[e.id]
+    set({ entries: l.ok ? Object.fromEntries(l.data.map((e) => [e.id, e])) : get().entries, verified })
+    get().showToast(`${r.data.count} kredensial diimpor${r.data.skipped.length ? `, ${r.data.skipped.length} dilewati` : ''}`)
+    return null
+  },
+
+  async removeEntries(ids) {
+    const r = await window.api.vault.remove(ids)
+    if (!r.ok) return get().showToast(r.message)
+    const entries = { ...get().entries }
+    const verified = { ...get().verified }
+    for (const id of ids) {
+      delete entries[id]
+      delete verified[id]
+    }
+    set({ entries, verified })
+  },
+
+  // Uji login nyata per batch kecil (maks 8 sekaligus); dapat dibatalkan di antara batch.
+  async runTests(ids) {
+    if (get().testing || ids.length === 0) return
+    cancelFlag = false
+    set((s) => ({
+      testing: { done: 0, total: ids.length },
+      verified: { ...s.verified, ...Object.fromEntries(ids.map((id) => [id, { status: 'testing' } as Verified])) }
+    }))
+    let done = 0
+    for (let i = 0; i < ids.length && !cancelFlag; i += TEST_BATCH) {
+      const batch = ids.slice(i, i + TEST_BATCH)
+      const r = await window.api.vault.test(batch)
+      if (!r.ok) {
+        get().showToast(r.message)
+        if (r.code === 'VAULT_LOCKED') void get().refreshVault()
+        break
+      }
+      done += batch.length
+      set((s) => ({ verified: { ...s.verified, ...r.data }, testing: { done, total: ids.length } }))
+    }
+    // Yang belum sempat diuji (dibatalkan/galat) kembali ke keadaan tanpa hasil.
+    set((s) => {
+      const verified = { ...s.verified }
+      for (const id of ids) if (verified[id]?.status === 'testing') delete verified[id]
+      return { verified, testing: null }
+    })
+  },
+
+  cancelTests() {
+    cancelFlag = true
+  },
+
+  async checkReach(hosts) {
+    if (get().checking || hosts.length === 0) return
+    set({ checking: true })
+    const r = await window.api.hosts.check(hosts)
+    if (r.ok) set((s) => ({ reach: { ...s.reach, ...r.data } }))
+    else get().showToast(r.message)
+    set({ checking: false })
+  },
+
   // Dipanggil sekali (aman terhadap StrictMode): muat pengaturan + cache, lalu sinkron otomatis satu kali.
   async init() {
     if (initialized) return
@@ -100,6 +261,7 @@ export const useStore = create<State>((set, get) => ({
       syncError: s.ok ? null : { code: s.code, message: s.message },
       settingsOpen: !!settings && !settings.hasPassword
     })
+    void get().refreshVault()
     if (settings?.autoSync && settings.hasPassword && settings.username) await get().sync()
   },
 

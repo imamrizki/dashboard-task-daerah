@@ -2,6 +2,8 @@ import type { ServerItem } from '../../shared/types'
 import { dbEngine, hostLabel } from '../lib/data'
 import { productColor } from '../lib/productColors'
 import { CopyButton } from './CopyButton'
+import { isReadyEntry } from '../lib/hosts'
+import { useStore, type Verified } from '../store'
 import { Linkify } from './Linkify'
 
 function serverBadge(server: string): string {
@@ -11,7 +13,18 @@ function serverBadge(server: string): string {
   return 'badge badge-colo'
 }
 
+function CredBadge({ ready, ver }: { ready: boolean; ver: Verified | undefined }) {
+  if (ver?.status === 'ok') return <span className="badge badge-ok">✔ Terverifikasi</span>
+  if (ver?.status === 'auth') return <span className="badge badge-bad">✘ Kredensial salah</span>
+  if (ready) return <span className="badge badge-ok">✔ Siap konek</span>
+  return null
+}
+
 function ServerCard({ item }: { item: ServerItem }) {
+  const entry = useStore((s) => (item.hostId ? s.entries[item.hostId] : undefined))
+  const ver = useStore((s) => (item.hostId ? s.verified[item.hostId] : undefined))
+  const reach = useStore((s) => (item.hostId ? s.reach[item.hostId] : undefined))
+  const ready = isReadyEntry(entry)
   const ssh = hostLabel(item.ssh)
   const db = hostLabel(item.db)
   const notes = item.ip_port_ssh_akses_tv_production
@@ -27,14 +40,17 @@ function ServerCard({ item }: { item: ServerItem }) {
   const hasDetail = hasContact || item.add_ons || db || shownLinks.length > 0 || item.jam_backup_db || notes
 
   return (
-    <article className="card">
+    <article className={`card ${ver?.status === 'ok' || (ready && ver?.status !== 'auth') ? 'is-ready' : ''} ${ver?.status === 'auth' ? 'is-bad' : ''}`}>
       <header className="card-head">
         <h3>{item.kota_kabupaten}</h3>
-        {item.maskedFields > 0 && (
-          <span className="badge badge-warn" title="Teks kredensial di catatan akses disembunyikan">
-            🔒 kredensial di-mask
-          </span>
-        )}
+        <div className="card-badges">
+          <CredBadge ready={ready} ver={ver} />
+          {item.maskedFields > 0 && (
+            <span className="badge badge-warn" title="Teks kredensial di catatan akses disembunyikan">
+              🔒 di-mask
+            </span>
+          )}
+        </div>
       </header>
       <div className="card-meta">
         {item.kode_area && <span className="badge badge-area">Area {item.kode_area}</span>}
@@ -44,6 +60,10 @@ function ServerCard({ item }: { item: ServerItem }) {
 
       {ssh ? (
         <div className="card-host">
+          <span
+            className={`dot ${reach === undefined ? '' : reach ? 'up' : 'down'}`}
+            title={reach === undefined ? 'Belum dicek (klik Cek koneksi)' : reach ? 'Port SSH terjangkau' : 'Port SSH tidak terjangkau'}
+          />
           <span className="muted">SSH</span>
           <code title="Host SSH">{ssh}</code>
           <CopyButton text={ssh} message="Host SSH disalin!" title="Salin IP:Port SSH" />

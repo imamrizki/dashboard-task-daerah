@@ -1,5 +1,10 @@
 import { useEffect, useMemo } from 'react'
+import type { ServerItem } from '../shared/types'
+import { isReadyEntry } from './lib/hosts'
 import { CardsView } from './components/CardsView'
+import { UnlockDialog } from './components/UnlockDialog'
+import { VaultButton } from './components/VaultButton'
+import { VaultManager } from './components/VaultManager'
 import { KpiGrid } from './components/KpiGrid'
 import { SettingsDialog } from './components/SettingsDialog'
 import { StatsView } from './components/StatsView'
@@ -13,16 +18,26 @@ import { useStore } from './store'
 const fmtDate = (iso: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 
 export function App() {
-  const { ready, settings, dataset, syncing, syncError, settingsOpen, filters, view, theme } = useStore()
-  const { init, sync, openSettings, resetFilters, toggleTheme, exportCsv } = useStore.getState()
+  const { ready, settings, dataset, syncing, syncError, settingsOpen, filters, view, theme, vault, entries, unlockOpen, managerOpen } = useStore()
+  const { init, sync, openSettings, resetFilters, toggleTheme, exportCsv, refreshVault } = useStore.getState()
 
   useEffect(() => {
     void init()
   }, [init])
 
+  // Polling status vault (auto-lock bisa terjadi kapan saja di main process).
+  useEffect(() => {
+    const t = setInterval(() => void refreshVault(), 5000)
+    return () => clearInterval(t)
+  }, [refreshVault])
+
   const items = useMemo(() => dataset?.items ?? [], [dataset])
   const kpis = useMemo(() => computeKpis(items), [items])
-  const filtered = useMemo(() => filterItems(items, filters), [items, filters])
+  const isReady = useMemo(
+    () => (vault?.unlocked ? (i: ServerItem) => !!i.hostId && isReadyEntry(entries[i.hostId]) : undefined),
+    [vault?.unlocked, entries]
+  )
+  const filtered = useMemo(() => filterItems(items, filters, isReady), [items, filters, isReady])
   const groups = useMemo(() => groupByProduct(filtered), [filtered])
 
   if (!ready || !settings) return <div className="center">Memuat…</div>
@@ -45,6 +60,7 @@ export function App() {
           <button onClick={() => void exportCsv(toCsv(groups))} disabled={filtered.length === 0} title="Ekspor daftar yang sedang tampil">
             📊 Export CSV
           </button>
+          <VaultButton />
           <button onClick={toggleTheme} title="Ganti mode gelap / terang">
             {theme === 'dark' ? '☀️' : '🌙'} Mode
           </button>
@@ -67,7 +83,7 @@ export function App() {
       ) : (
         <>
           <KpiGrid kpis={kpis} />
-          <Toolbar items={items} shown={filtered.length} />
+          <Toolbar items={items} filtered={filtered} />
           {filtered.length === 0 ? (
             <div className="empty">
               <h3>Tidak ada data ditemukan</h3>
@@ -85,6 +101,8 @@ export function App() {
       )}
 
       {settingsOpen && <SettingsDialog settings={settings} />}
+      {unlockOpen && <UnlockDialog />}
+      {managerOpen && <VaultManager />}
       <Toast />
     </div>
   )
