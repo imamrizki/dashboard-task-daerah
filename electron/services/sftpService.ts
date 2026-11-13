@@ -5,7 +5,8 @@ import { basename, join } from 'node:path'
 import type { SftpConnectReq, SftpSession, TransferSummary } from '../../shared/types'
 import { AppError } from './errors'
 import { SftpManager } from './sftp'
-import { readPrivateKey, validHost, validPort, validUser } from './ssh'
+import { resolveCreds } from './credsResolver'
+import { readPrivateKey } from './ssh'
 import * as V from './vaultService'
 
 function launchEditor(local: string): void {
@@ -32,17 +33,7 @@ export const manager = new SftpManager({
 
 // Kredensial: isian manual menimpa vault; vault wajib terbuka (juga untuk isian manual).
 export async function connect(req: SftpConnectReq): Promise<SftpSession> {
-  V.requireUnlocked()
-  if (!validHost(req?.host) || !Number.isInteger(req.port) || !validPort(req.port)) throw new AppError('INVALID', 'Host/port tidak valid.')
-  if (req.hostId !== `${req.host}:${req.port}`) throw new AppError('INVALID', 'ID host tidak sesuai.')
-
-  const saved = V.getCred(req.hostId)
-  const username = req.username || saved?.username || ''
-  const password = req.password || saved?.password || ''
-  const privateKeyPath = req.privateKeyPath || saved?.privateKeyPath || ''
-  const passphrase = req.passphrase || saved?.passphrase || ''
-
-  if (!validUser(username)) throw new AppError('NEED_CREDS', 'Username belum diisi / tidak valid.')
+  const { username, password, privateKeyPath, passphrase } = resolveCreds(req)
   if (!password && !privateKeyPath) throw new AppError('NEED_CREDS', 'Password atau private key belum diisi.')
   const privateKey = privateKeyPath ? readPrivateKey(privateKeyPath) : undefined
 

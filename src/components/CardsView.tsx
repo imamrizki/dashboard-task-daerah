@@ -25,6 +25,7 @@ function ServerCard({ item }: { item: ServerItem }) {
   const ver = useStore((s) => (item.hostId ? s.verified[item.hostId] : undefined))
   const reach = useStore((s) => (item.hostId ? s.reach[item.hostId] : undefined))
   const openFm = useStore((s) => s.openFm)
+  const openTerminal = useStore((s) => s.openTerminal)
   const ready = isReadyEntry(entry)
   const ssh = hostLabel(item.ssh)
   const db = hostLabel(item.db)
@@ -60,22 +61,33 @@ function ServerCard({ item }: { item: ServerItem }) {
       </div>
 
       {ssh ? (
-        <div className="card-host">
-          <span
-            className={`dot ${reach === undefined ? '' : reach ? 'up' : 'down'}`}
-            title={reach === undefined ? 'Belum dicek (klik Cek koneksi)' : reach ? 'Port SSH terjangkau' : 'Port SSH tidak terjangkau'}
-          />
-          <span className="muted">SSH</span>
-          <code title="Host SSH">{ssh}</code>
-          <CopyButton text={ssh} message="Host SSH disalin!" title="Salin IP:Port SSH" />
-          <button
-            className={`sc-btn ${ready ? 'ready' : ''}`}
-            onClick={(e) => openFm(item, e.shiftKey)}
-            title="File manager SFTP (Shift+klik = isi kredensial manual)"
-          >
-            📁 File
-          </button>
-        </div>
+        <>
+          <div className="card-host">
+            <span
+              className={`dot ${reach === undefined ? '' : reach ? 'up' : 'down'}`}
+              title={reach === undefined ? 'Belum dicek (klik Cek koneksi)' : reach ? 'Port SSH terjangkau' : 'Port SSH tidak terjangkau'}
+            />
+            <span className="muted">SSH</span>
+            <code title="Host SSH">{ssh}</code>
+            <CopyButton text={ssh} message="Host SSH disalin!" title="Salin IP:Port SSH" />
+          </div>
+          <div className="card-actions">
+            <button
+              className={`sc-btn ${ready ? 'ready' : ''}`}
+              onClick={(e) => openFm(item, e.shiftKey)}
+              title="File manager SFTP (Shift+klik = isi kredensial manual)"
+            >
+              📁 File
+            </button>
+            <button
+              className={`sc-btn ${ready ? 'ready' : ''}`}
+              onClick={(e) => openTerminal(item, e.shiftKey)}
+              title="Terminal SSH di Windows Terminal (Shift+klik = isi kredensial manual)"
+            >
+              ⌨️ Terminal
+            </button>
+          </div>
+        </>
       ) : (
         <div className="muted">Tidak ada akses SSH</div>
       )}

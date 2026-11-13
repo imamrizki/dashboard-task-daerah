@@ -801,7 +801,24 @@ td.center-cell {
 .sc-btn {
   padding: 2px 10px;
   font-size: 12px;
-  margin-left: auto;
+}
+
+.card-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.card-actions .sc-btn {
+  flex: 1;
+  padding: 4px 10px;
+}
+
+td .sc-btn {
+  margin-left: 6px;
+}
+
+.grid4.two {
+  grid-template-columns: 1fr 1fr;
 }
 
 .sc-btn.ready {

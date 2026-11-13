@@ -4,6 +4,7 @@ import { isReadyEntry } from './lib/hosts'
 import { CardsView } from './components/CardsView'
 import { FileManager } from './components/FileManager'
 import { PromptDialog } from './components/PromptDialog'
+import { TerminalDialog } from './components/TerminalDialog'
 import { UnlockDialog } from './components/UnlockDialog'
 import { VaultButton } from './components/VaultButton'
 import { VaultManager } from './components/VaultManager'
@@ -104,6 +105,7 @@ export function App() {
 
       {settingsOpen && <SettingsDialog settings={settings} />}
       {fm && <FileManager target={fm} />}
+      <TerminalDialog />
       {unlockOpen && <UnlockDialog />}
       {managerOpen && <VaultManager />}
       <PromptDialog />

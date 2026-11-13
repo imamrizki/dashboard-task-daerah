@@ -18,6 +18,14 @@ export interface FmTarget {
   forceCreds: boolean
 }
 
+export interface TerminalCreds {
+  username?: string
+  password?: string
+  privateKeyPath?: string
+  passphrase?: string
+  save?: boolean
+}
+
 export interface PromptState {
   message: string
   value: string
@@ -90,6 +98,10 @@ interface State {
 
   fm: FmTarget | null
   prompt: PromptState | null
+  // Dialog kredensial untuk terminal (muncul bila belum ada username, atau Shift+klik).
+  termDlg: { item: ServerItem; error?: string } | null
+  openTerminal: (item: ServerItem, forceCreds?: boolean, creds?: TerminalCreds) => void
+  closeTermDlg: () => void
   openFm: (item: ServerItem, forceCreds?: boolean) => void
   closeFm: () => void
   askText: (message: string, value?: string, okText?: string) => Promise<string | null>
@@ -171,6 +183,32 @@ export const useStore = create<State>((set, get) => ({
 
   closeFm() {
     set({ fm: null })
+  },
+
+  termDlg: null,
+
+  // Terminal juga butuh vault terbuka. Hasilnya dilaporkan lewat toast (jendela terminal dibuka di luar aplikasi).
+  openTerminal(item, forceCreds = false, creds) {
+    if (!item.ssh || !item.hostId) return
+    const { hostId, ssh } = item
+    const run = async () => {
+      if (forceCreds && !creds) return set({ termDlg: { item } })
+      const r = await window.api.terminal.open({ hostId, host: ssh.host, port: ssh.port, label: item.kota_kabupaten, ...creds })
+      if (r.ok) {
+        set({ termDlg: null })
+        get().showToast(r.data.auto ? `Terminal dibuka (${r.data.terminal}) dengan login otomatis` : `Terminal dibuka (${r.data.terminal}). Masukkan password di terminal.`)
+      } else if (r.code === 'NEED_CREDS') {
+        set({ termDlg: { item, error: creds ? r.message : undefined } })
+      } else if (get().termDlg) {
+        set({ termDlg: { item, error: r.message } })
+      } else get().showToast(r.message)
+    }
+    if (get().vault?.unlocked) void run()
+    else set({ unlockOpen: true, afterUnlock: () => void run() })
+  },
+
+  closeTermDlg() {
+    set({ termDlg: null })
   },
 
   // window.prompt tidak didukung Electron, jadi dialog input dirender sendiri.

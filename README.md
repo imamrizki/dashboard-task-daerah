@@ -77,6 +77,21 @@ legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
 - Pengaman: host key berubah ditolak sebelum password dikirim; hapus hanya menerima path absolut dan menolak `/`;
   sesi idle 20 menit ditutup otomatis; maksimal 10 sesi terbuka.
 
+## Terminal SSH
+
+- Tombol **⌨️ Terminal** di kartu/tabel membuka **Windows Terminal** (atau `cmd` bila tidak ada) dengan `ssh.exe`
+  bawaan Windows (perlu fitur opsional *OpenSSH Client*). Butuh vault terbuka; bila terkunci, master password diminta dulu.
+  Shift+klik membuka dialog kredensial manual. Tanpa password tersimpan, ssh meminta sendiri di terminal.
+- **Login otomatis** lewat `SSH_ASKPASS`: ssh memanggil `askpass.cmd`, yang menjalankan `resources/askpass.js` dengan
+  runtime Electron (`ELECTRON_RUN_AS_NODE`, jadi **tidak perlu Node.js terpasang**). Helper mengambil password dari proses
+  aplikasi lewat **named pipe** acak: token sekali pakai, tiap jenis (password/passphrase) hanya sekali, kedaluwarsa 60 detik.
+  Password **tidak pernah** ditulis ke disk, environment, atau command line. Berkas launcher `.cmd` sementara hanya memuat
+  nama pipe + token, dan menghapus dirinya sendiri.
+- Prompt lain (mis. konfirmasi yes/no host key) tidak dijawab otomatis. Host key baru diterima (`accept-new`), host key
+  yang berubah ditolak oleh ssh. Catatan: ssh memakai `~/.ssh/known_hosts` sendiri, terpisah dari `known_hosts.json`
+  yang dipakai tes koneksi dan SFTP.
+- Salah password tidak diulang otomatis (satu kali per jenis), sehingga tidak menghabiskan percobaan login di server.
+
 ## Status migrasi
 
 | Fase | Status |
@@ -86,5 +101,5 @@ legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
 | 3 UI lengkap (KPI, filter, kartu/tabel/statistik, tema, ekspor CSV, tautan, salin) | selesai |
 | 4 Vault + tes koneksi | selesai |
 | 5 File manager SFTP | selesai |
-| 6 Terminal | belum |
+| 6 Terminal SSH (Windows Terminal + login otomatis) | selesai |
 | 7 Packaging (installer NSIS + portable) | belum |

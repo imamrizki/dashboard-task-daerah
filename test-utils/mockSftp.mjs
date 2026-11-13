@@ -64,6 +64,14 @@ export async function startMockSftp({ user = 'tim', pass = 'pw-benar', home = '/
     client.on('ready', () => {
       client.on('session', (accept) => {
         const session = accept()
+        // Perintah jarak jauh tiruan (dipakai tes terminal dengan ssh.exe asli): membalas "ran:<perintah>".
+        session.on('exec', (acceptExec, _reject, info) => {
+          const ch = acceptExec()
+          log.ops.push(['EXEC', info.command])
+          ch.write(`ran:${info.command}\n`)
+          ch.exit(0)
+          ch.end()
+        })
         session.on('sftp', (accept2) => {
           const sftp = accept2()
           const st = (id, code) => sftp.status(id, code)

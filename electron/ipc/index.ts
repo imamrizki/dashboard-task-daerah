@@ -2,6 +2,7 @@ import { BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } fr
 import { writeFileSync } from 'node:fs'
 import type { HostProbe, Result, SettingsInput, SftpConnectReq, VaultPatch } from '../../shared/types'
 import * as SF from '../services/sftpService'
+import * as T from '../services/terminalService'
 import * as V from '../services/vaultService'
 import { AppError } from '../services/errors'
 import { openExternal } from '../services/external'
@@ -80,6 +81,8 @@ export function registerIpc(): void {
   handle('sftp:upload', (e, sid: string, dir: string, paths?: string[]) => (V.touch(), SF.upload(win(e), sid, dir, paths)))
   handle('sftp:edit', async (_e, sid: string, path: string) => (V.touch(), await SF.manager.edit(sid, path), true as const))
   handle('sftp:events', (_e, sid: string) => SF.manager.events(sid))
+
+  handle('terminal:open', (_e, req: SftpConnectReq) => (V.touch(), T.open(req)))
 
   // Dialog simpan native; BOM UTF-8 agar Excel membaca karakter non-ASCII dengan benar.
   handle('files:saveCsv', async (e, csv: string) => {

@@ -76,6 +76,10 @@ export interface Api {
     edit(sid: string, remotePath: string): Promise<Result<true>>
     events(sid: string): Promise<Result<SftpEvent[]>>
   }
+  terminal: {
+    // Membuka Windows Terminal dengan ssh; login otomatis bila ada password/passphrase. Butuh vault terbuka.
+    open(req: SftpConnectReq): Promise<Result<{ auto: boolean; terminal: string }>>
+  }
   hosts: {
     // Cek TCP saja (tanpa login), aman dari lockout.
     check(hosts: HostProbe[]): Promise<Result<Record<string, boolean>>>

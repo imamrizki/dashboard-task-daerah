@@ -52,6 +52,9 @@ const api: Api = {
     test: (ids) => invoke('vault:test', ids),
     forgetHostKey: (id) => invoke('vault:forgetHostKey', id)
   },
+  terminal: {
+    open: (req) => invoke('terminal:open', req)
+  },
   hosts: {
     check: (hosts) => invoke('hosts:check', hosts)
   }

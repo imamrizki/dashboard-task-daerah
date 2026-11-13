@@ -5,6 +5,7 @@ import { CopyButton } from './CopyButton'
 
 export function TableView({ groups }: { groups: [string, ServerItem[]][] }) {
   const openFm = useStore((s) => s.openFm)
+  const openTerminal = useStore((s) => s.openTerminal)
   let no = 0
   return (
     <div className="table-wrap">
@@ -46,6 +47,11 @@ export function TableView({ groups }: { groups: [string, ServerItem[]][] }) {
                     {ssh && (
                       <button className="sc-btn" onClick={(e) => openFm(i, e.shiftKey)} title="File manager SFTP (Shift+klik = isi kredensial manual)">
                         📁 File
+                      </button>
+                    )}
+                    {ssh && (
+                      <button className="sc-btn" onClick={(e) => openTerminal(i, e.shiftKey)} title="Terminal SSH di Windows Terminal (Shift+klik = isi kredensial manual)">
+                        ⌨️ Terminal
                       </button>
                     )}
                   </td>
