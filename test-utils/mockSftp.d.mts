@@ -12,4 +12,7 @@ export interface MockSftp {
   close(): Promise<void>
 }
 
+// Host key ed25519 yang dijamin bisa diparse ssh2 (generateKeyPairSync bawaan kadang menghasilkan kunci rusak).
+export function generateHostKey(): string
+
 export function startMockSftp(opts?: { user?: string; pass?: string; home?: string }): Promise<MockSftp>

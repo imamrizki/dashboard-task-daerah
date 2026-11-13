@@ -1,7 +1,8 @@
 import type { AddressInfo } from 'node:net'
 import { createServer } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { Server, utils } from 'ssh2'
+import { Server } from 'ssh2'
+import { generateHostKey } from '../../test-utils/mockSftp.mjs'
 import { probeHosts, testHost, validHost, validPort, validUser, type KnownHostsStore, type TestCred } from './ssh'
 
 let server: Server
@@ -11,8 +12,7 @@ let known: Record<string, string>
 const store: KnownHostsStore = { load: () => ({ ...known }), save: (h) => (known = { ...h }) }
 
 async function startServer(): Promise<void> {
-  const hostKey = utils.generateKeyPairSync('ed25519').private
-  server = new Server({ hostKeys: [hostKey] }, (client) => {
+  server = new Server({ hostKeys: [generateHostKey()] }, (client) => {
     client.on('authentication', (ctx) => {
       attempts.push({ user: ctx.username, method: ctx.method })
       if (ctx.method === 'password' && ctx.username === 'tim' && ctx.password === 'pw-benar') return ctx.accept()

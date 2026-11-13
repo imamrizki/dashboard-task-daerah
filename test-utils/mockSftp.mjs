@@ -6,6 +6,16 @@ const require = createRequire(import.meta.url)
 const { Server, utils } = require('ssh2')
 const { STATUS_CODE: S, OPEN_MODE: M } = utils.sftp
 
+// ssh2.generateKeyPairSync('ed25519') kadang (sekitar 0,25%) menghasilkan kunci yang tidak bisa diparse oleh ssh2
+// sendiri ("Malformed OpenSSH private key"), yang membuat tes acak-acakan gagal. Buat ulang sampai valid.
+export function generateHostKey() {
+  for (let i = 0; i < 20; i++) {
+    const key = utils.generateKeyPairSync('ed25519').private
+    if (!(utils.parseKey(key) instanceof Error)) return key
+  }
+  throw new Error('Gagal membuat host key yang valid')
+}
+
 const DIR = 0o040000
 const FILE = 0o100000
 const LINK = 0o120000
@@ -54,7 +64,7 @@ export async function startMockSftp({ user = 'tim', pass = 'pw-benar', home = '/
 
   const log = { logins: [], ops: [] }
 
-  const server = new Server({ hostKeys: [utils.generateKeyPairSync('ed25519').private] }, (client) => {
+  const server = new Server({ hostKeys: [generateHostKey()] }, (client) => {
     client.on('authentication', (ctx) => {
       if (ctx.method === 'password') log.logins.push(ctx.username)
       if (ctx.method === 'password' && ctx.username === user && ctx.password === pass) return ctx.accept()
