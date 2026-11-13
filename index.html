@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Akses Daerah & Server</title>
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- Header -->
+  <header>
+    <div class="header-content">
+      <div class="brand">
+        <div class="brand-icon">D</div>
+        <div class="brand-text">
+          <h1>Dashboard Akses Daerah & Server</h1>
+          <p>Katalog Koneksi Database & Server SSH per Produk</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <input type="file" id="fileInput" accept=".json">
+        <button class="btn" onclick="document.getElementById('fileInput').click()" title="Ganti data dari file JSON lain">
+          <span>📂</span> Buka JSON
+        </button>
+        <button class="btn" onclick="exportCSV()" title="Ekspor daftar ke format CSV">
+          <span>📊</span> Export CSV
+        </button>
+        <button class="btn" onclick="Remote.vaultToggle()" id="vaultBtn" style="display:none" title="Vault kredensial">
+          <span>🔐</span> Vault
+        </button>
+        <button class="btn" onclick="toggleTheme()" id="themeBtn" title="Ganti Mode Gelap / Terang">
+          <span id="themeIcon">☀️</span> Mode
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- KPI Summary Section -->
+    <section class="kpi-grid">
+      <div class="kpi-card" style="--card-accent: var(--accent-blue)">
+        <div class="kpi-title">Total Produk</div>
+        <div class="kpi-value" id="kpiTotalProduk">0</div>
+        <div class="kpi-subtitle">Kategori aplikasi terdaftar</div>
+      </div>
+
+      <div class="kpi-card" style="--card-accent: var(--accent-green)">
+        <div class="kpi-title">Total Titik Daerah</div>
+        <div class="kpi-value" id="kpiTotalDaerah">0</div>
+        <div class="kpi-subtitle">Koneksi server aktif</div>
+      </div>
+
+      <div class="kpi-card" style="--card-accent: var(--accent-amber)">
+        <div class="kpi-title">Server Terbanyak</div>
+        <div class="kpi-value" id="kpiTopServer" style="font-size: 1.4rem; padding-top: 0.35rem">-</div>
+        <div class="kpi-subtitle" id="kpiTopServerDetail">-</div>
+      </div>
+
+      <div class="kpi-card" style="--card-accent: var(--accent-purple)">
+        <div class="kpi-title">Database Engine</div>
+        <div class="kpi-value" id="kpiDbEngine" style="font-size: 1.4rem; padding-top: 0.35rem">MySQL / Oracle</div>
+        <div class="kpi-subtitle" id="kpiDbCount">-</div>
+      </div>
+    </section>
+
+    <section class="remote-bar" id="remoteBar" style="display:none"></section>
+
+    <!-- Filter & Toolbar -->
+    <section class="toolbar">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="searchInput" class="search-input" placeholder="Cari daerah, kode area, IP SSH, IP DB, versi...">
+      </div>
+
+      <div class="filter-group">
+        <select id="serverFilter" class="select-filter">
+          <option value="ALL">Semua Server</option>
+        </select>
+
+        <select id="dbFilter" class="select-filter">
+          <option value="ALL">Semua Engine DB</option>
+          <option value="3306">MySQL (Port 3306)</option>
+          <option value="1521">Oracle (Port 1521)</option>
+        </select>
+
+        <select id="credFilter" class="select-filter" title="Filter berdasarkan kredensial di vault" disabled>
+          <option value="ALL">Semua Kredensial</option>
+          <option value="ready">✔ Siap konek</option>
+          <option value="none">Belum ada kredensial</option>
+        </select>
+
+        <div class="view-switcher">
+          <button class="view-btn active" id="viewCardsBtn" onclick="switchView('cards')">
+            <span>📑</span> Kartu
+          </button>
+          <button class="view-btn" id="viewTableBtn" onclick="switchView('table')">
+            <span>📋</span> Tabel
+          </button>
+          <button class="view-btn" id="viewStatsBtn" onclick="switchView('stats')">
+            <span>📈</span> Statistik
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Product Pills Filter -->
+    <section class="product-pills" id="productPills">
+      <!-- Injected via JS -->
+    </section>
+
+    <!-- Main Content Area -->
+    <section id="contentContainer">
+      <!-- Dynamic View Injected via JS -->
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast">
+    <span class="toast-icon">✓</span>
+    <span id="toastMsg">Teks berhasil disalin!</span>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/data.js"></script>
+  <script src="js/remote.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

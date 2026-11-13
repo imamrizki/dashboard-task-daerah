@@ -1,0 +1,12 @@
+node_modules/
+out/
+dist/
+release/
+*.log
+# Data sensitif: jangan masuk repo
+data/
+js/data.js
+legacy/data/
+legacy/js/data.js
+*.enc
+*.ncx

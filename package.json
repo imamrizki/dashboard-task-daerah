@@ -1,0 +1,16 @@
+{
+  "name": "dashboard-daerah",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dashboard akses daerah dengan SFTP file manager & launcher terminal SSH",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ssh2": "^1.16.0"
+  }
+}
