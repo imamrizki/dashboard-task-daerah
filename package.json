@@ -1,16 +1,34 @@
 {
   "name": "dashboard-daerah",
-  "version": "1.0.0",
+  "productName": "Dashboard Akses Daerah",
+  "version": "2.0.0",
   "private": true,
-  "description": "Dashboard akses daerah dengan SFTP file manager & launcher terminal SSH",
-  "main": "server.js",
+  "description": "Dashboard akses daerah & server (Electron + React)",
+  "main": "./out/main/index.js",
   "scripts": {
-    "start": "node server.js"
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "test": "vitest run"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.12"
   },
   "dependencies": {
-    "ssh2": "^1.16.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.3.1",
+    "electron-vite": "^6.0.0",
+    "typescript": "^5.9.0",
+    "vite": "^8.3.8",
+    "vitest": "^4.0.0"
   }
 }
