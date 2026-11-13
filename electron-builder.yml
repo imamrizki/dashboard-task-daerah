@@ -1,0 +1,59 @@
+appId: id.web.mba.dashboard-daerah
+productName: Dashboard Akses Daerah
+executableName: DashboardAksesDaerah
+copyright: PT. VSI
+
+directories:
+  output: release
+  buildResources: resources
+
+# Renderer & main sudah di-bundle ke out/ oleh electron-vite. Hanya dependensi runtime (ssh2 dan turunannya) ikut dari node_modules.
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+
+asar: true
+# ssh2 berjalan murni JS (modul native opsionalnya tidak dipakai), jadi tidak perlu rebuild.
+npmRebuild: false
+# Hanya bahasa yang dipakai; memangkas puluhan MB paket locale Chromium.
+electronLanguages:
+  - en-US
+  - id
+
+# Helper SSH_ASKPASS dijalankan lewat Electron (ELECTRON_RUN_AS_NODE) dan harus berupa berkas biasa di luar asar.
+extraResources:
+  - from: resources/askpass.js
+    to: askpass.js
+
+# Pengerasan biner. runAsNode HARUS aktif: helper askpass dijalankan sebagai Node lewat ELECTRON_RUN_AS_NODE.
+electronFuses:
+  runAsNode: true
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+
+win:
+  icon: resources/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+
+nsis:
+  artifactName: DashboardAksesDaerah-${version}-Setup.${ext}
+  oneClick: false
+  perMachine: false # per-pengguna: tidak butuh hak administrator
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Dashboard Akses Daerah
+  # Vault, cache, dan pengaturan ada di %APPDATA%\Dashboard Akses Daerah: jangan dihapus saat uninstall.
+  deleteAppDataOnUninstall: false
+  language: '1057' # Bahasa Indonesia
+
+portable:
+  artifactName: DashboardAksesDaerah-${version}-Portable.${ext}

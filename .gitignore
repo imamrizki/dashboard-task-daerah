@@ -10,3 +10,4 @@ legacy/data/
 legacy/js/data.js
 *.enc
 *.ncx
+release-test/

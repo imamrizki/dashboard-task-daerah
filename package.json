@@ -10,16 +10,15 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dist": "electron-vite build && electron-builder --win",
+    "dist:dir": "electron-vite build && electron-builder --win --dir"
   },
   "engines": {
     "node": ">=22.12"
   },
   "dependencies": {
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "ssh2": "^1.17.0",
-    "zustand": "^5.1.0"
+    "ssh2": "^1.17.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -28,9 +27,14 @@
     "@types/ssh2": "^1.15.6",
     "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.3.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^5.9.0",
     "vite": "^8.3.8",
-    "vitest": "^4.0.0"
-  }
+    "vitest": "^4.0.0",
+    "zustand": "^5.1.0"
+  },
+  "author": "PT. VSI"
 }

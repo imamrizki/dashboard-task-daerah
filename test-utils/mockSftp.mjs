@@ -82,6 +82,15 @@ export async function startMockSftp({ user = 'tim', pass = 'pw-benar', home = '/
           ch.exit(0)
           ch.end()
         })
+        // Sesi interaktif tiruan (tes peluncuran terminal): langsung selesai dengan kode 0.
+        session.on('pty', (acceptPty) => acceptPty())
+        session.on('shell', (acceptShell) => {
+          const ch = acceptShell()
+          log.ops.push(['SHELL', ''])
+          ch.write('mock shell\r\n')
+          ch.exit(0)
+          ch.end()
+        })
         session.on('sftp', (accept2) => {
           const sftp = accept2()
           const st = (id, code) => sftp.status(id, code)

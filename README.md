@@ -6,7 +6,44 @@ Aplikasi desktop Windows untuk memantau akses server/DB daerah per produk. Data 
 > Kode versi web lama (server Node + vanilla JS) dipindah ke `legacy/` sebagai acuan selama migrasi.
 > Folder `data/` di root hanya sisa data lama (diabaikan git, tidak dipakai aplikasi baru).
 
-## Menjalankan
+## Instalasi (pengguna)
+
+Dua berkas hasil build ada di `release/` (lihat *Membangun installer* di bawah):
+
+- **`DashboardAksesDaerah-<versi>-Setup.exe`**: installer per-pengguna (tanpa hak administrator). Dapat memilih folder,
+  membuat shortcut Desktop dan Start Menu. Tidak butuh Node.js atau runtime lain.
+- **`DashboardAksesDaerah-<versi>-Portable.exe`**: satu berkas tanpa instalasi (mengekstrak ke folder temp tiap dijalankan,
+  jadi start sedikit lebih lambat).
+
+Data pengguna (pengaturan, password API terenkripsi, cache, vault, `known_hosts.json`) ada di
+`%APPDATA%\Dashboard Akses Daerah\` untuk kedua varian, dan **tidak dihapus saat uninstall**. Hapus folder itu manual bila ingin
+menghapus semuanya. Memasang versi baru di atas versi lama tidak menghapus data.
+
+Installer **belum ditandatangani** (tidak ada sertifikat code signing), jadi Windows SmartScreen dapat menampilkan
+"Windows protected your PC": pilih *More info* lalu *Run anyway*. Untuk menghilangkannya, tanda tangani dengan sertifikat
+code signing (isi `CSC_LINK`/`CSC_KEY_PASSWORD` sebelum `npm run dist`).
+
+Persyaratan PC pengguna: Windows 10/11 x64. Untuk fitur Terminal butuh **OpenSSH Client** (fitur opsional Windows; di Windows 10/11
+umumnya sudah ada). **Windows Terminal** opsional; tanpanya terminal dibuka di jendela `cmd`. Untuk "Edit di VS Code" perintah `code` harus ada di PATH.
+
+## Membangun installer
+
+```bash
+npm install
+npm run dist       # electron-vite build + installer NSIS + portable -> release/
+npm run dist:dir   # hanya folder tak terkompresi release/win-unpacked (untuk uji cepat)
+```
+
+Konfigurasi di `electron-builder.yml`. Catatan penting:
+
+- `askpass.js` disalin ke `resources/` di luar asar (`extraResources`); helper login otomatis terminal memanggilnya lewat
+  `ELECTRON_RUN_AS_NODE`, jadi fuse **`runAsNode` harus tetap aktif**. Fuse lain dikencangkan (integritas asar, hanya muat dari asar,
+  `NODE_OPTIONS` dan `--inspect` dimatikan).
+- Ikon `resources/icon.ico` multi-ukuran dibuat dari `resources/icon-512.png` dengan `scripts/make-ico.ps1`.
+- `appId` (`id.web.mba.dashboard-daerah`) juga diset di `electron/main/index.ts` (`setAppUserModelId`); ubah keduanya bersamaan.
+- Pertama kali build, electron-builder mengunduh toolchain NSIS (butuh internet).
+
+## Menjalankan (pengembangan)
 
 ```bash
 npm install
@@ -102,4 +139,4 @@ legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
 | 4 Vault + tes koneksi | selesai |
 | 5 File manager SFTP | selesai |
 | 6 Terminal SSH (Windows Terminal + login otomatis) | selesai |
-| 7 Packaging (installer NSIS + portable) | belum |
+| 7 Packaging (installer NSIS + portable) | selesai |

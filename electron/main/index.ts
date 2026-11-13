@@ -21,7 +21,8 @@ function createWindow(): void {
     show: false,
     title: 'Dashboard Akses Daerah',
     backgroundColor: '#0f172a',
-    icon: join(__dirname, '../../resources/app.ico'),
+    // Aplikasi terpaket memakai ikon yang tertanam di .exe; ikon berkas hanya untuk mode pengembangan.
+    ...(app.isPackaged ? {} : { icon: join(app.getAppPath(), 'resources/icon.ico') }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -51,6 +52,9 @@ function createWindow(): void {
   if (DEV_URL) void win.loadURL(DEV_URL)
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
 }
+
+// Identitas aplikasi di Windows (pengelompokan taskbar, shortcut); harus sama dengan appId di electron-builder.yml.
+app.setAppUserModelId('id.web.mba.dashboard-daerah')
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
