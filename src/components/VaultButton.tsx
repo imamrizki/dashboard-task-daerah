@@ -1,3 +1,4 @@
+import { Lock, LockOpen } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 
@@ -26,7 +27,7 @@ export function VaultButton() {
       onClick={openVault}
       title={unlocked ? 'Vault terbuka. Klik untuk mengelola kredensial.' : 'Vault terkunci. Klik untuk membuka.'}
     >
-      {unlocked ? '🔓' : '🔐'} Vault{unlocked ? ` (${fmt(left)})` : ''}
+      {unlocked ? <LockOpen /> : <Lock />} Vault{unlocked ? ` (${fmt(left)})` : ''}
     </button>
   )
 }

@@ -1,7 +1,15 @@
 import type {
   Dataset,
   HostProbe,
+  RedmineSettingsInput,
+  RedmineSettingsView,
+  RedmineSnapshot,
+  RedmineState,
+  RedmineTestInfo,
+  RedmineUpdate,
   Result,
+  RmIssueDetail,
+  RmIssueMeta,
   SettingsInput,
   SettingsView,
   SftpConnectReq,
@@ -83,5 +91,34 @@ export interface Api {
   hosts: {
     // Cek TCP saja (tanpa login), aman dari lockout.
     check(hosts: HostProbe[]): Promise<Result<Record<string, boolean>>>
+  }
+  redmine: {
+    settings: {
+      get(): Promise<Result<RedmineSettingsView>>
+      save(input: RedmineSettingsInput): Promise<Result<RedmineSettingsView>>
+      test(input: RedmineSettingsInput): Promise<Result<RedmineTestInfo>>
+    }
+    state(): Promise<Result<RedmineState>>
+    // Snapshot tersimpan (cache terenkripsi); null bila belum pernah sinkron.
+    snapshot(): Promise<Result<RedmineSnapshot | null>>
+    // Ambil ulang dari server sekarang (tanpa menunggu jadwal polling).
+    refresh(): Promise<Result<RedmineSnapshot>>
+    issue(id: number): Promise<Result<RmIssueDetail>>
+    // Pratinjau gambar lampiran sebagai data URL (hanya png/jpeg/gif/webp/bmp, maks 8 MB).
+    attachmentPreview(id: number): Promise<Result<{ dataUrl: string }>>
+    // Buka lampiran dengan aplikasi bawaan Windows (hanya jenis dokumen/gambar yang aman).
+    attachmentOpen(id: number): Promise<Result<true>>
+    // Simpan lampiran lewat dialog simpan.
+    attachmentSave(id: number): Promise<Result<{ saved: boolean; path?: string }>>
+    // Pilihan untuk form edit (tracker, prioritas, anggota, versi, aktivitas, definisi custom field).
+    meta(projectId: number): Promise<Result<RmIssueMeta>>
+    // Edit task (properti, custom field, komentar, status, catatan waktu). Galat validasi Redmine dikembalikan apa adanya (code REJECTED).
+    update(id: number, change: RedmineUpdate): Promise<Result<RmIssueDetail>>
+    // Notifikasi percobaan, untuk memastikan toast Windows muncul.
+    testNotify(): Promise<Result<true>>
+    // Event dari main process; mengembalikan fungsi untuk berhenti berlangganan.
+    onSnapshot(cb: (s: RedmineSnapshot) => void): () => void
+    onState(cb: (s: RedmineState) => void): () => void
+    onFocus(cb: (issueId: number) => void): () => void
   }
 }

@@ -1,0 +1,379 @@
+import { BrowserWindow, Notification, net, powerMonitor } from 'electron'
+import type {
+  RedmineSettings,
+  RedmineSettingsInput,
+  RedmineSettingsView,
+  RedmineSnapshot,
+  RedmineState,
+  RedmineTestInfo,
+  RedmineUpdate,
+  RmIssueDetail,
+  RmIssueMeta,
+  RmJournal,
+  RmRef,
+  RmStatus
+} from '../../shared/types'
+import { DEFAULT_REDMINE_SETTINGS } from '../../shared/types'
+import {
+  classifyChange,
+  detectChanges,
+  deployEvents,
+  dueEvents,
+  localDate,
+  needsJournals,
+  sanitizeRedmineSettings,
+  validateRedmineBaseUrl,
+  type NotifyEvent
+} from '../../shared/redmine'
+import { AppError } from './errors'
+import * as C from './redmineClient'
+import { readEncrypted, readJson, writeEncrypted, writeJson } from './storage'
+
+const SETTINGS_FILE = 'redmine.json'
+const SECRETS_FILE = 'redmine-secrets.enc'
+const SNAPSHOT_FILE = 'redmine-snapshot.enc'
+const STATE_FILE = 'redmine-state.json'
+
+// Batas request riwayat per putaran polling, supaya lonjakan perubahan tidak membebani Redmine.
+const MAX_JOURNAL_FETCH = 20
+// Riwayat task tertutup yang ditarik untuk tab Selesai (hari sejak terakhir diperbarui).
+const CLOSED_DAYS = 30
+const NOTIFIED_KEEP_DAYS = 30
+
+// net.fetch memakai network stack Chromium (proxy sistem, CA Windows).
+export const electronFetch: C.FetchFn = (input, init) => net.fetch(input, init)
+
+interface Secrets {
+  apiKey?: string
+}
+
+interface PersistedState {
+  notified: Record<string, string>
+}
+
+// ---------- pengaturan ----------
+
+export function loadSettings(): RedmineSettings {
+  return sanitizeRedmineSettings(readJson<Partial<RedmineSettings>>(SETTINGS_FILE) ?? DEFAULT_REDMINE_SETTINGS)
+}
+
+function getApiKey(): string {
+  return readEncrypted<Secrets>(SECRETS_FILE)?.apiKey ?? ''
+}
+
+export function getView(): RedmineSettingsView {
+  return { ...loadSettings(), hasKey: getApiKey() !== '' }
+}
+
+function resolveInput(input: RedmineSettingsInput): { settings: RedmineSettings; apiKey: string } {
+  const settings = sanitizeRedmineSettings(input)
+  const bad = validateRedmineBaseUrl(settings.baseUrl)
+  if (bad) throw new AppError('INVALID', bad)
+  let apiKey: string
+  if (input.apiKey === null) apiKey = ''
+  else if (typeof input.apiKey === 'string') apiKey = input.apiKey.trim()
+  else apiKey = getApiKey()
+  if (apiKey.length > 200 || /\s/.test(apiKey)) throw new AppError('INVALID', 'API key tidak valid (tanpa spasi, maksimal 200 karakter).')
+  return { settings, apiKey }
+}
+
+// Konfigurasi aktif untuk polling/aksi; galat NOT_CONFIGURED bila belum lengkap.
+export function activeConfig(): { settings: RedmineSettings; cfg: C.RmConfig } {
+  const settings = loadSettings()
+  const apiKey = getApiKey()
+  if (!apiKey || validateRedmineBaseUrl(settings.baseUrl)) {
+    throw new AppError('NOT_CONFIGURED', 'URL Redmine dan API key belum diatur. Buka Pengaturan → Redmine.')
+  }
+  return { settings, cfg: { baseUrl: settings.baseUrl, apiKey, timeoutMs: settings.timeoutSec * 1000 } }
+}
+
+export function isConfigured(): boolean {
+  const s = loadSettings()
+  return getApiKey() !== '' && validateRedmineBaseUrl(s.baseUrl) === null
+}
+
+// Tray dan "tutup = sembunyi" hanya bila Redmine terkonfigurasi dan pengguna memintanya.
+export function shouldRunInTray(): boolean {
+  return isConfigured() && loadSettings().runInTray
+}
+
+// ---------- state ----------
+
+let me: RmRef | null = null
+let statuses: RmStatus[] = []
+let lastError: RedmineState['lastError'] = null
+let timer: ReturnType<typeof setTimeout> | undefined
+let inflight: Promise<RedmineSnapshot> | null = null
+let hooks: { showWindow: () => void } = { showWindow: () => {} }
+
+export function getState(): RedmineState {
+  return { configured: isConfigured(), polling: inflight !== null, lastError }
+}
+
+function broadcast(channel: string, payload: unknown): void {
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload)
+}
+
+export function loadSnapshot(): RedmineSnapshot | null {
+  const s = readEncrypted<RedmineSnapshot>(SNAPSHOT_FILE)
+  return s && s.version === 1 && Array.isArray(s.issues) && s.me ? s : null
+}
+
+function loadPersisted(): PersistedState {
+  const s = readJson<PersistedState>(STATE_FILE)
+  return { notified: s && typeof s.notified === 'object' && s.notified !== null ? s.notified : {} }
+}
+
+function prune(notified: Record<string, string>, today: string): Record<string, string> {
+  const cutoff = new Date(`${today}T00:00:00`)
+  cutoff.setDate(cutoff.getDate() - NOTIFIED_KEEP_DAYS)
+  const min = localDate(cutoff)
+  return Object.fromEntries(Object.entries(notified).filter(([, d]) => d >= min))
+}
+
+async function ensureMe(cfg: C.RmConfig): Promise<RmRef> {
+  if (!me) {
+    const u = await C.getCurrentUser(cfg, electronFetch)
+    me = { id: u.id, name: u.name }
+  }
+  return me
+}
+
+async function ensureStatuses(cfg: C.RmConfig): Promise<RmStatus[]> {
+  if (statuses.length === 0) statuses = await C.listStatuses(cfg, electronFetch)
+  return statuses
+}
+
+// ---------- notifikasi ----------
+
+function show(title: string, body: string, issueId: number | null, urgent: boolean): void {
+  if (!Notification.isSupported()) return
+  const n = new Notification({ title, body, urgency: urgent ? 'critical' : 'normal' })
+  n.on('click', () => {
+    hooks.showWindow()
+    if (issueId !== null) broadcast('redmine:focus', issueId)
+  })
+  n.show()
+}
+
+// Lebih dari 3 peristiwa dalam satu putaran digabung agar tidak membanjiri layar.
+function dispatch(events: NotifyEvent[]): void {
+  if (events.length === 0) return
+  if (events.length <= 3) {
+    for (const e of events) show(e.title, e.body, e.issueId, e.urgent)
+    return
+  }
+  const lines = events.slice(0, 4).map((e) => `• ${e.title.replace(/^⚠ /, '')}: ${e.body.split(' — ')[0]}`)
+  if (events.length > 4) lines.push(`… dan ${events.length - 4} lainnya`)
+  show(`${events.length} pembaruan task Redmine`, lines.join('\n'), null, events.some((e) => e.urgent))
+}
+
+async function collectEvents(
+  cfg: C.RmConfig,
+  settings: RedmineSettings,
+  who: RmRef,
+  prev: RedmineSnapshot | null,
+  next: RedmineSnapshot
+): Promise<{ events: NotifyEvent[]; stateKeys: string[] }> {
+  const st = await ensureStatuses(cfg).catch(() => statuses)
+  // Task tertutup hanya untuk tampilan riwayat: tidak ikut deteksi perubahan maupun pengingat.
+  const nextOpen = next.issues.filter((i) => !i.closed)
+  const changes = detectChanges(prev && prev.me.id === who.id ? prev.issues.filter((i) => !i.closed) : null, nextOpen)
+  const events: NotifyEvent[] = []
+  let fetched = 0
+  for (const c of changes) {
+    let journals: RmJournal[] | null = null
+    if (needsJournals(c) && fetched < MAX_JOURNAL_FETCH) {
+      fetched++
+      // Galat jaringan di sini membatalkan putaran (snapshot tidak disimpan) sehingga perubahan terdeteksi lagi nanti.
+      journals = (await C.getIssue(cfg, electronFetch, c.issue.id, who.id, st)).journals
+    }
+    const e = classifyChange(c, journals, who, settings)
+    if (e) events.push(e)
+  }
+  const now = new Date()
+  const persisted = loadPersisted()
+  const timed = [...dueEvents(nextOpen, localDate(now), settings, persisted.notified), ...deployEvents(nextOpen, now, settings, persisted.notified)]
+  return { events: [...events, ...timed], stateKeys: timed.map((e) => e.key) }
+}
+
+// ---------- polling ----------
+
+function runPoll(): Promise<RedmineSnapshot> {
+  if (inflight) return inflight
+  inflight = (async () => {
+    const { settings, cfg } = activeConfig()
+    const who = await ensureMe(cfg)
+    const open = await C.listMyIssues(cfg, electronFetch, who.id)
+    const prev = loadSnapshot()
+    // Riwayat tertutup (Closed/Rejected) hanya pelengkap tab Selesai: bila gagal, pakai yang tersimpan agar polling utama tidak ikut gagal.
+    const since = localDate(new Date(Date.now() - CLOSED_DAYS * 86_400_000))
+    const closed = await C.listMyClosedIssues(cfg, electronFetch, who.id, since).catch(() => (prev?.issues ?? []).filter((i) => i.closed))
+    const openIds = new Set(open.map((i) => i.id))
+    const issues = [...open, ...closed.filter((i) => !openIds.has(i.id))]
+    const next: RedmineSnapshot = { version: 1, syncedAt: new Date().toISOString(), me: who, issues }
+
+    if (settings.notifyEnabled) {
+      const { events, stateKeys } = await collectEvents(cfg, settings, who, prev, next)
+      if (stateKeys.length > 0) {
+        const today = localDate(new Date())
+        const persisted = loadPersisted()
+        for (const k of stateKeys) persisted.notified[k] = today
+        writeJson(STATE_FILE, { notified: prune(persisted.notified, today) } satisfies PersistedState)
+      }
+      dispatch(events)
+    }
+    writeEncrypted(SNAPSHOT_FILE, next)
+    return next
+  })()
+    .then((s) => {
+      lastError = null
+      broadcast('redmine:snapshot', s)
+      return s
+    })
+    .catch((err: unknown) => {
+      const e = err instanceof AppError ? err : new AppError('UNKNOWN', 'Terjadi kesalahan internal.')
+      if (!(err instanceof AppError)) console.error('[redmine poll]', err)
+      lastError = { code: e.code, message: e.message }
+      throw e
+    })
+    .finally(() => {
+      inflight = null
+      broadcast('redmine:state', getState())
+    })
+  broadcast('redmine:state', getState())
+  return inflight
+}
+
+function schedule(): void {
+  clearTimeout(timer)
+  timer = undefined
+  if (!isConfigured()) return
+  const { pollMinutes } = loadSettings()
+  timer = setTimeout(() => {
+    runPoll()
+      .catch((e: unknown) => {
+        // Key ditolak: berhenti polling sampai pengaturan diubah (tidak ada gunanya mengulang).
+        if (e instanceof AppError && e.code === 'AUTH') {
+          if (Notification.isSupported()) new Notification({ title: 'Redmine: API key ditolak', body: e.message }).show()
+          return 'stop' as const
+        }
+        return undefined
+      })
+      .then((r) => {
+        if (r !== 'stop') schedule()
+      })
+  }, pollMinutes * 60_000)
+}
+
+export function refresh(): Promise<RedmineSnapshot> {
+  return runPoll().finally(schedule)
+}
+
+export function start(h: { showWindow: () => void }): void {
+  hooks = h
+  // Setelah komputer bangun dari tidur, ambil data baru segera.
+  powerMonitor.on('resume', () => {
+    if (isConfigured()) void refresh().catch(() => {})
+  })
+  if (isConfigured()) void refresh().catch(() => {})
+}
+
+export function stop(): void {
+  clearTimeout(timer)
+  timer = undefined
+}
+
+// ---------- IPC-facing ----------
+
+export async function testConnection(input: RedmineSettingsInput): Promise<RedmineTestInfo> {
+  const { settings, apiKey } = resolveInput(input)
+  if (!apiKey) throw new AppError('INVALID', 'API key wajib diisi.')
+  const u = await C.getCurrentUser({ baseUrl: settings.baseUrl, apiKey, timeoutMs: settings.timeoutSec * 1000 }, electronFetch)
+  return { user: u.name, login: u.login }
+}
+
+export function saveSettings(input: RedmineSettingsInput, onApplied: (s: RedmineSettings) => void): RedmineSettingsView {
+  const { settings, apiKey } = resolveInput(input)
+  // Rahasia lebih dulu: bila enkripsi gagal, pengaturan lama tidak berubah setengah jalan.
+  if (input.apiKey !== undefined) writeEncrypted(SECRETS_FILE, { apiKey } satisfies Secrets)
+  writeJson(SETTINGS_FILE, settings)
+  // URL/key berubah: identitas dan cache status tidak berlaku lagi.
+  me = null
+  statuses = []
+  metaCache.clear()
+  lastError = null
+  onApplied(settings)
+  if (isConfigured()) void refresh().catch(() => {})
+  else stop()
+  broadcast('redmine:state', getState())
+  return getView()
+}
+
+async function detail(id: number): Promise<RmIssueDetail> {
+  if (!Number.isInteger(id) || id <= 0) throw new AppError('INVALID', 'Nomor task tidak valid.')
+  const { cfg } = activeConfig()
+  const who = await ensureMe(cfg)
+  const st = await ensureStatuses(cfg)
+  return C.getIssue(cfg, electronFetch, id, who.id, st)
+}
+
+export const issueDetail = detail
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0
+const bad = (what: string) => new AppError('INVALID', `${what} tidak valid.`)
+
+function validateUpdate(change: RedmineUpdate): void {
+  const c = change as Record<string, unknown>
+  if (c.notes !== undefined && (typeof c.notes !== 'string' || c.notes.length > 20_000)) throw bad('Komentar')
+  if (c.privateNotes !== undefined && typeof c.privateNotes !== 'boolean') throw bad('Catatan privat')
+  for (const k of ['statusId', 'trackerId', 'priorityId'] as const) if (c[k] !== undefined && !isId(c[k])) throw bad(k === 'statusId' ? 'Status' : k === 'trackerId' ? 'Tracker' : 'Prioritas')
+  for (const k of ['assignedToId', 'fixedVersionId'] as const) if (c[k] !== undefined && c[k] !== null && !isId(c[k])) throw bad(k === 'assignedToId' ? 'Penerima tugas' : 'Versi')
+  if (c.subject !== undefined && (typeof c.subject !== 'string' || c.subject.trim() === '' || c.subject.length > 255)) throw bad('Subject (wajib, maksimal 255 karakter)')
+  if (c.description !== undefined && (typeof c.description !== 'string' || c.description.length > 200_000)) throw bad('Deskripsi')
+  for (const k of ['startDate', 'dueDate'] as const) if (c[k] !== undefined && c[k] !== null && !(typeof c[k] === 'string' && DATE_RE.test(c[k] as string))) throw bad('Tanggal')
+  if (c.estimatedHours !== undefined && c.estimatedHours !== null && !(typeof c.estimatedHours === 'number' && c.estimatedHours >= 0 && c.estimatedHours <= 100_000)) throw bad('Estimasi waktu')
+  if (c.doneRatio !== undefined && !(Number.isInteger(c.doneRatio) && (c.doneRatio as number) >= 0 && (c.doneRatio as number) <= 100)) throw bad('% Done')
+  const cf = change.customFields
+  if (cf !== undefined) {
+    const ok = Array.isArray(cf) && cf.length <= 60 && cf.every((f) => Number.isInteger(f.id) && typeof f.value === 'string' && f.value.length <= 5000)
+    if (!ok) throw bad('Custom field')
+  }
+  const t = change.timeEntry
+  if (t !== undefined) {
+    const ok =
+      typeof t === 'object' && t !== null && typeof t.hours === 'number' && t.hours > 0 && t.hours <= 1000 && isId(t.activityId) && (t.comments === undefined || (typeof t.comments === 'string' && t.comments.length <= 1024))
+    if (!ok) throw bad('Catatan waktu (jam harus > 0 dan aktivitas dipilih)')
+  }
+}
+
+export async function updateIssue(id: number, change: RedmineUpdate): Promise<RmIssueDetail> {
+  if (!Number.isInteger(id) || id <= 0) throw new AppError('INVALID', 'Nomor task tidak valid.')
+  validateUpdate(change)
+  const { cfg } = activeConfig()
+  const r = await C.updateIssue(cfg, electronFetch, id, change)
+  const d = await detail(id)
+  // Segarkan daftar di latar belakang; perubahan saya sendiri tidak memicu notifikasi (dicek lewat riwayat).
+  void refresh().catch(() => {})
+  return r.timeError ? { ...d, warning: `Task tersimpan, tetapi catatan waktu gagal: ${r.timeError}` } : d
+}
+
+// Pilihan form edit di-cache per proyek (jarang berubah); definisi custom field sama untuk semua proyek.
+const META_TTL_MS = 10 * 60_000
+const metaCache = new Map<number, { at: number; meta: RmIssueMeta }>()
+
+export async function issueMeta(projectId: number): Promise<RmIssueMeta> {
+  if (!Number.isInteger(projectId) || projectId <= 0) throw new AppError('INVALID', 'Proyek tidak valid.')
+  const hit = metaCache.get(projectId)
+  if (hit && Date.now() - hit.at < META_TTL_MS) return hit.meta
+  const { cfg } = activeConfig()
+  const meta = await C.getIssueMeta(cfg, electronFetch, projectId)
+  metaCache.set(projectId, { at: Date.now(), meta })
+  return meta
+}
+
+export function testNotify(): void {
+  if (!Notification.isSupported()) throw new AppError('INVALID', 'Notifikasi tidak didukung di sistem ini.')
+  show('Dashboard Akses Daerah', 'Notifikasi desktop berfungsi.', null, false)
+}

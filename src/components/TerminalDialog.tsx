@@ -1,3 +1,4 @@
+import { Terminal } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useStore } from '../store'
 
@@ -25,7 +26,9 @@ export function TerminalDialog() {
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Kredensial terminal">
       <form className="modal" onSubmit={submit}>
-        <h2>⌨️ Terminal SSH: {dlg.item.kota_kabupaten}</h2>
+        <h2 className="with-icon">
+          <Terminal /> Terminal SSH: {dlg.item.kota_kabupaten}
+        </h2>
         <p className="hint">
           Kredensial untuk {dlg.item.hostId}. Kolom kosong memakai nilai di vault. Tanpa password, ssh akan memintanya sendiri di jendela terminal.
         </p>

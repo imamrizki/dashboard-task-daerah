@@ -1,3 +1,19 @@
+import {
+  ArrowUp,
+  Download,
+  File,
+  FilePlus,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Link2,
+  RefreshCw,
+  Shield,
+  SquarePen,
+  TextCursorInput,
+  Trash2,
+  Upload
+} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
 import type { ErrorCode, SftpEntry, SftpSession } from '../../shared/types'
 import { baseName, breadcrumbs, fmtDate, fmtSize, joinPath, parentPath } from '../lib/paths'
@@ -248,7 +264,9 @@ export function FileManager({ target }: { target: FmTarget }) {
         onDrop={onDrop}
       >
         <div className="actions">
-          <h2>📁 {target.label}</h2>
+          <h2 className="with-icon">
+            <FolderOpen /> {target.label}
+          </h2>
           {session && <span className="muted small">login sebagai {session.label.split('@')[0]}</span>}
           <span className="spacer" />
           <button onClick={closeFm}>Tutup</button>
@@ -300,10 +318,10 @@ export function FileManager({ target }: { target: FmTarget }) {
           <>
             <form className="actions pathbar" onSubmit={goPath}>
               <button type="button" onClick={() => void load(sid, parentPath(dir))} disabled={dir === '/'} title="Naik satu folder" aria-label="Naik satu folder">
-                ⬆
+                <ArrowUp />
               </button>
               <button type="button" onClick={() => void reload()} title="Muat ulang" aria-label="Muat ulang">
-                🔄
+                <RefreshCw />
               </button>
               <input className="search" value={pathInput} onChange={(e) => setPathInput(e.target.value)} aria-label="Path" spellCheck={false} />
               <button type="submit">Buka</button>
@@ -317,23 +335,29 @@ export function FileManager({ target }: { target: FmTarget }) {
             </nav>
 
             <div className="actions fm-tools">
-              <button onClick={() => void newFolder()}>📁＋ Folder</button>
-              <button onClick={() => void newFile()}>📄＋ Berkas</button>
-              <button onClick={() => void upload()}>⬆ Unggah</button>
+              <button onClick={() => void newFolder()}>
+                <FolderPlus /> Folder
+              </button>
+              <button onClick={() => void newFile()}>
+                <FilePlus /> Berkas
+              </button>
+              <button onClick={() => void upload()}>
+                <Upload /> Unggah
+              </button>
               <button onClick={() => void download()} disabled={!one || one.dir}>
-                ⬇ Unduh
+                <Download /> Unduh
               </button>
               <button onClick={() => void edit()} disabled={!one || one.dir} title="Buka di VS Code; setiap simpan diunggah otomatis">
-                ✏️ Edit
+                <SquarePen /> Edit
               </button>
               <button onClick={() => void rename()} disabled={!one}>
-                Ganti nama
+                <TextCursorInput /> Ganti nama
               </button>
               <button onClick={() => void chmod()} disabled={selected.length === 0}>
-                🔒 chmod
+                <Shield /> chmod
               </button>
               <button onClick={() => void remove()} disabled={selected.length === 0}>
-                🗑 Hapus
+                <Trash2 /> Hapus
               </button>
               <span className="spacer" />
               <span className="muted small">{busy ?? `${entries.length} item${selected.length ? `, ${selected.length} dipilih` : ''}`}</span>
@@ -359,7 +383,9 @@ export function FileManager({ target }: { target: FmTarget }) {
                   {entries.map((en) => (
                     <tr key={en.name} className={sel.has(en.name) ? 'selected' : ''} onClick={(e) => clickRow(e, en.name)} onDoubleClick={() => open(en)}>
                       <td>
-                        {en.dir ? '📁' : en.link ? '🔗' : '📄'} {en.name}
+                        <span className="with-icon">
+                          {en.dir ? <Folder className="ico-dir" /> : en.link ? <Link2 /> : <File />} {en.name}
+                        </span>
                       </td>
                       <td className="muted">{en.dir ? '' : fmtSize(en.size)}</td>
                       <td className="muted">{fmtDate(en.mtime)}</td>

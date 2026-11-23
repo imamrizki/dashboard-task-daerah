@@ -831,3 +831,715 @@ td .sc-btn {
     transition: none;
   }
 }
+
+/* ---- ikon (lucide-react) ---- */
+svg.lucide {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  vertical-align: -0.2em;
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.link-btn {
+  display: inline;
+}
+
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.badge svg.lucide,
+.sc-btn svg.lucide,
+.ico-inline {
+  width: 13px;
+  height: 13px;
+}
+
+.icon-btn svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+
+.modal h2.with-icon svg.lucide,
+.product-header svg.lucide {
+  width: 18px;
+  height: 18px;
+}
+
+.ico-dir {
+  color: var(--accent-amber);
+}
+
+.ico-inline {
+  margin-left: 4px;
+  color: var(--muted);
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+/* ---- Redmine: tab utama, daftar task, detail ---- */
+.segmented button svg,
+.tab-badge {
+  vertical-align: middle;
+}
+
+.tab-badge {
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent-text) 25%, transparent);
+  font-size: 12px;
+}
+
+.tab-badge.bad {
+  background: var(--err-bg);
+  color: var(--err-text);
+}
+
+.task-badge {
+  cursor: pointer;
+  border: 1px solid var(--accent-blue);
+  color: var(--accent-blue);
+  background: transparent;
+  padding: 1px 8px;
+}
+
+.task-badge.overdue {
+  border-color: var(--err-text);
+  color: var(--err-text);
+  background: var(--err-bg);
+}
+
+.task-table td.subject {
+  max-width: 440px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-table tr.clickable {
+  cursor: pointer;
+}
+
+.task-table tr.clickable:hover td {
+  background: var(--panel-2);
+}
+
+.due-over {
+  color: var(--err-text);
+  font-weight: 600;
+}
+
+.due-today {
+  color: var(--accent-amber);
+  font-weight: 600;
+}
+
+.chips {
+  display: flex;
+  gap: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 13px;
+}
+
+.notice.warn-box {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.mini-table {
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+
+.mini-table td {
+  padding: 4px 12px 4px 0;
+}
+
+.modal.task-modal {
+  width: min(980px, 100%);
+  height: min(860px, 100%);
+}
+
+.task-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.task-head h2 {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.task-head p {
+  margin: 2px 0 0;
+}
+
+.task-head-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.task-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.modal.task-modal > * {
+  flex-shrink: 0;
+}
+
+.edit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.task-desc,
+.journal pre {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px 16px;
+  margin: 8px 0 0;
+}
+
+.fields dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.fields dd {
+  margin: 0;
+}
+
+.journals h3,
+.task-actions h3 {
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.journal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.task-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.modal textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 12px;
+  resize: vertical;
+}
+
+/* ---- Redmine: pengelompokan per status ---- */
+.status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip-btn {
+  padding: 2px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.chip-btn.active {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: var(--accent-text);
+}
+
+.task-table tr.group-row td {
+  background: var(--panel-2);
+  border-top: 2px solid var(--border);
+  font-weight: 600;
+}
+
+.task-table tr.group-row:hover td {
+  background: var(--panel-2);
+}
+
+.date-range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ---- Redmine: form edit task ---- */
+.edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px 16px;
+}
+
+.edit-grid label.wide {
+  grid-column: 1 / -1;
+}
+
+.edit-grid label {
+  min-width: 0;
+}
+
+/* ---- Redmine: lampiran ---- */
+.attachments h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.attachments ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.attachment {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.att-thumb {
+  width: 120px;
+  height: 80px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  text-align: center;
+}
+
+.att-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.att-info {
+  flex: 1;
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+
+.att-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.att-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.overlay.lightbox {
+  flex-direction: column;
+  gap: 12px;
+  z-index: 60;
+  cursor: zoom-out;
+}
+
+.lightbox img {
+  max-width: 95vw;
+  max-height: 82vh;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 8px;
+}
+
+.lightbox-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+}
+
+/* ---- modal Pengaturan terpadu (Server / Task / Vault SSH) ---- */
+.modal.settings {
+  width: min(1040px, 100%);
+  height: min(780px, 100%);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 210px 1fr;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-right: 1px solid var(--border);
+  background: var(--panel-2);
+}
+
+.settings-nav button {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+}
+
+.settings-nav button span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.settings-nav button small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.settings-nav button.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: var(--accent);
+}
+
+.settings-content {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 20px;
+}
+
+.settings-content section[hidden] {
+  display: none;
+}
+
+.settings-content section.vault-section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 680px;
+}
+
+.settings-form h3,
+.unlock-form h3,
+.vault-panel h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.unlock-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 440px;
+}
+
+.unlock-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.unlock-form label input {
+  color: var(--text);
+}
+
+.vault-wrap,
+.vault-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Layar sempit: navigasi menjadi baris di atas konten. */
+@media (max-width: 760px) {
+  .settings-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .settings-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .settings-nav button small {
+    display: none;
+  }
+}
+
+/* Baris tombol form pengaturan menempel di bawah agar tetap terlihat saat form panjang (mis. tab Task). */
+.settings-form > .actions:last-child {
+  position: sticky;
+  bottom: -20px;
+  margin-top: 4px;
+  padding: 12px 0;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+
+/* ---- Task: tampilan seperti Redmine (detail + form edit) ---- */
+.task-head h2 {
+  font-size: 18px;
+}
+
+.rm-box {
+  padding: 12px 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent-blue);
+  border-radius: 8px;
+}
+
+.rm-subject {
+  font-size: 16px;
+  margin: 0 0 2px;
+  overflow-wrap: anywhere;
+}
+
+.rm-attrs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 28px;
+  margin: 10px 0 0;
+}
+
+.rm-attrs dl,
+.rm-fields > div {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 4px 8px;
+  margin: 0;
+  align-content: start;
+}
+
+.rm-attrs dt {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.rm-attrs dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rm-fields {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.rm-label {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
+
+.rm-box .task-desc {
+  background: var(--panel);
+}
+
+.rm-progress {
+  display: inline-block;
+  width: 90px;
+  height: 10px;
+  vertical-align: middle;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.rm-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent-green);
+}
+
+.rm-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 28px;
+}
+
+.rm-form .rm-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rm-form label {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rm-form label {
+  text-align: right;
+}
+
+.rm-form label:has(textarea) {
+  align-items: start;
+}
+
+.rm-form label:has(input[type='checkbox']) {
+  text-align: left;
+}
+
+.rm-form label.wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+  .rm-attrs,
+  .rm-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rm-related {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rm-related li {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.rm-related button.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent-blue);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rm-related button.link:hover {
+  text-decoration: underline;
+}
+
+.rm-closed {
+  text-decoration: line-through;
+}
+
+.rm-rel-meta {
+  display: flex;
+  gap: 16px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+}

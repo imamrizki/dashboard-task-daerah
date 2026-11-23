@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AppError } from './errors'
 import { startAskpassServer, type AskpassSecrets, type AskpassServer } from './askpass'
@@ -18,10 +18,14 @@ export interface SshArgsInput {
   remoteCommand?: string
 }
 
+// Server lama (OpenSSH lama/perangkat) hanya menawarkan host key ssh-rsa/ssh-dss, yang dimatikan secara bawaan di ssh.exe modern
+// ("no matching host key type found"). Ditambahkan di belakang algoritma modern, jadi server baru tetap memakai yang kuat.
+const LEGACY_SSH_OPTS = ['-o', 'HostKeyAlgorithms=+ssh-rsa,ssh-dss', '-o', 'PubkeyAcceptedAlgorithms=+ssh-rsa']
+
 export function buildSshArgs(i: SshArgsInput): string[] {
   if (!validHost(i.host) || !validPort(i.port)) throw new AppError('INVALID', 'Host/port tidak valid.')
   if (!validUser(i.username)) throw new AppError('NEED_CREDS', 'Username belum diisi / tidak valid.')
-  const args = ['-p', String(i.port), '-o', 'ServerAliveInterval=30', '-o', 'StrictHostKeyChecking=accept-new', ...(i.extraArgs ?? [])]
+  const args = ['-p', String(i.port), '-o', 'ServerAliveInterval=30', '-o', 'StrictHostKeyChecking=accept-new', ...LEGACY_SSH_OPTS, ...(i.extraArgs ?? [])]
   if (i.keyPath) {
     if (CMD_UNSAFE.test(i.keyPath)) throw new AppError('INVALID', 'Path private key mengandung karakter yang tidak diizinkan.')
     args.push('-i', i.keyPath)
@@ -58,6 +62,33 @@ export function buildLauncher(i: LauncherInput): string {
   return lines.join('\r\n') + '\r\n'
 }
 
+// Launcher menghapus dirinya sendiri hanya bila ssh berakhir sukses; bila jendela ditutup setelah galat, berkasnya tertinggal.
+// Isinya hanya nama pipe + token yang sudah mati (tanpa password), tetapi tetap dibersihkan agar tidak menumpuk.
+const LAUNCHER_RE = /^ssh-[0-9a-f]{12}\.cmd$/
+
+export function cleanupStaleLaunchers(dir: string, maxAgeMs = 60 * 60 * 1000, now = Date.now()): number {
+  let removed = 0
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch {
+    return 0
+  }
+  for (const name of names) {
+    if (!LAUNCHER_RE.test(name)) continue
+    const file = join(dir, name)
+    try {
+      if (now - statSync(file).mtimeMs > maxAgeMs) {
+        unlinkSync(file)
+        removed++
+      }
+    } catch {
+      /* berkas dipakai/sudah hilang: lewati */
+    }
+  }
+  return removed
+}
+
 export interface PrepareDeps {
   tmpDir: string
   askpassCmd: string
@@ -85,6 +116,7 @@ export async function prepareLaunch(input: SshArgsInput & { password?: string; p
       askpass: server ? { cmd: deps.askpassCmd, pipe: server.pipe, token: server.token } : undefined
     })
     mkdirSync(deps.tmpDir, { recursive: true })
+    cleanupStaleLaunchers(deps.tmpDir)
     const launcher = join(deps.tmpDir, `ssh-${randomBytes(6).toString('hex')}.cmd`)
     writeFileSync(launcher, text, { mode: 0o600 })
     return { launcher, auto, closeServer: () => server?.close() }

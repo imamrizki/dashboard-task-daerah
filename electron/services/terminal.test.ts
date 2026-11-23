@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startMockSftp, type MockSftp } from '../../test-utils/mockSftp.mjs'
 import { AppError } from './errors'
-import { buildAskpassCmd, buildLauncher, buildSshArgs, prepareLaunch } from './terminal'
+import { buildAskpassCmd, buildLauncher, buildSshArgs, cleanupStaleLaunchers, prepareLaunch } from './terminal'
 
 const sshExe = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe')
 const hasSsh = process.platform === 'win32' && existsSync(sshExe)
@@ -34,7 +34,8 @@ const codeOf = (fn: () => unknown): string | null => {
 describe('buildSshArgs', () => {
   it('argumen dasar, key, dan target user@host', () => {
     expect(buildSshArgs({ host: '10.0.0.1', port: 2222, username: 'tim' })).toEqual([
-      '-p', '2222', '-o', 'ServerAliveInterval=30', '-o', 'StrictHostKeyChecking=accept-new', 'tim@10.0.0.1'
+      '-p', '2222', '-o', 'ServerAliveInterval=30', '-o', 'StrictHostKeyChecking=accept-new',
+      '-o', 'HostKeyAlgorithms=+ssh-rsa,ssh-dss', '-o', 'PubkeyAcceptedAlgorithms=+ssh-rsa', 'tim@10.0.0.1'
     ])
     const withKey = buildSshArgs({ host: '10.0.0.1', port: 22, username: 'tim', keyPath: 'C:\\Users\\Budi Santoso\\.ssh\\id_ed25519' })
     expect(withKey).toContain('-i')
@@ -77,6 +78,37 @@ describe('buildLauncher / buildAskpassCmd', () => {
     expect(buildAskpassCmd('C:\\Program Files\\App\\app.exe', 'C:\\r\\askpass.js')).toBe(
       '@echo off\r\nset "ELECTRON_RUN_AS_NODE=1"\r\n"C:\\Program Files\\App\\app.exe" "C:\\r\\askpass.js" %*\r\n'
     )
+  })
+})
+
+describe('cleanupStaleLaunchers', () => {
+  it('menghapus launcher lama saja; berkas baru dan berkas lain tidak disentuh', () => {
+    const old = join(tmp, 'ssh-aaaaaaaaaaaa.cmd')
+    const fresh = join(tmp, 'ssh-bbbbbbbbbbbb.cmd')
+    const other = join(tmp, 'catatan-penting.cmd')
+    const edit = join(tmp, 'ssh-bukan-launcher.cmd')
+    for (const f of [old, fresh, other, edit]) writeFileSync(f, 'x')
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000)
+    utimesSync(old, twoHoursAgo, twoHoursAgo)
+    utimesSync(other, twoHoursAgo, twoHoursAgo)
+    utimesSync(edit, twoHoursAgo, twoHoursAgo)
+
+    expect(cleanupStaleLaunchers(tmp)).toBe(1)
+    expect(existsSync(old)).toBe(false)
+    expect(existsSync(fresh)).toBe(true)
+    expect(existsSync(other)).toBe(true) // bukan pola launcher
+    expect(existsSync(edit)).toBe(true) // bukan pola launcher
+  })
+
+  it('folder tidak ada -> 0 tanpa galat; prepareLaunch ikut membersihkan', async () => {
+    expect(cleanupStaleLaunchers(join(tmp, 'tidak-ada'))).toBe(0)
+    const old = join(tmp, 'ssh-cccccccccccc.cmd')
+    writeFileSync(old, 'x')
+    const d = new Date(Date.now() - 3 * 60 * 60 * 1000)
+    utimesSync(old, d, d)
+    const p = await prepareLaunch({ host: '10.0.0.1', port: 22, username: 'tim' }, { tmpDir: tmp, askpassCmd: 'x.cmd', sshExe: 'ssh.exe' })
+    expect(existsSync(old)).toBe(false)
+    expect(existsSync(p.launcher)).toBe(true) // launcher baru tidak ikut terhapus
   })
 })
 

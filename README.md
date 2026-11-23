@@ -23,6 +23,8 @@ Installer **belum ditandatangani** (tidak ada sertifikat code signing), jadi Win
 "Windows protected your PC": pilih *More info* lalu *Run anyway*. Untuk menghilangkannya, tanda tangani dengan sertifikat
 code signing (isi `CSC_LINK`/`CSC_KEY_PASSWORD` sebelum `npm run dist`).
 
+Notifikasi Redmine memakai toast Windows; pastikan Fokus/Jangan ganggu tidak menyembunyikannya (ada tombol *Tes notifikasi*).
+
 Persyaratan PC pengguna: Windows 10/11 x64. Untuk fitur Terminal butuh **OpenSSH Client** (fitur opsional Windows; di Windows 10/11
 umumnya sudah ada). **Windows Terminal** opsional; tanpanya terminal dibuka di jendela `cmd`. Untuk "Edit di VS Code" perintah `code` harus ada di PATH.
 
@@ -66,14 +68,29 @@ electron/
   ipc/         handler IPC (validasi pengirim, hasil selalu Result<T>)
   services/    apiClient (HTTP + paginasi), normalize (parsing + masking), settings, storage (safeStorage), sync
 shared/        tipe & kontrak IPC bersama
-src/           renderer React (tanpa akses jaringan; CSP connect-src 'none' di build produksi)
+src/           renderer React (tanpa akses jaringan; CSP connect-src 'none' di build produksi); ikon memakai lucide-react (https://lucide.dev/guide/react/), ukuran diatur lewat CSS (svg.lucide)
 legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
 ```
+
+## Pengaturan (satu modal, tiga navigasi)
+
+Semua pengaturan ada di **satu modal "Pengaturan"** dengan navigasi di sisi kiri (panah atas/bawah berpindah tab, Esc menutup):
+
+| Tab | Isi |
+|---|---|
+| **Server** | Sumber data server: endpoint, credential API, cara kirim credential, parameter halaman, ukuran halaman, timeout, sinkron otomatis |
+| **Task** | Redmine: URL, API key, interval cek, pengingat deploy, notifikasi desktop, tray/autostart, kelompok status |
+| **Vault SSH** | Kredensial SSH per server (manajer vault). Bila vault terkunci, form buka/buat vault tampil langsung di tab ini |
+
+Tombol **Pengaturan** di header membuka tab sesuai mode yang aktif (Server atau Task); tombol **Vault** membuka tab Vault SSH;
+tombol "Atur Redmine" di tampilan Task membuka tab Task. Isian di tab Server dan Task yang belum disimpan tidak hilang saat
+berpindah tab; tiap tab menyimpan sendiri lewat tombolnya di bagian bawah. Dialog buka-vault kecil tetap muncul bila File atau
+Terminal dipakai saat vault terkunci.
 
 ## Sumber data
 
 - Endpoint, username, password, cara kirim credential (HTTP Basic / body JSON / form), nama parameter
-  halaman & limit diatur di **Pengaturan**. Default: `https://monitoringv3.v-tax.id/api/listakses`, HTTP Basic.
+  halaman & limit diatur di modal **Pengaturan**, tab **Server**. Default: `https://monitoringv3.v-tax.id/api/listakses`, HTTP Basic.
 - Request dibuat di main process (`net.fetch`). Credential tidak pernah di URL, dan redirect tidak diikuti.
 - Sinkron mengambil semua halaman; dataset lama baru diganti jika seluruhnya berhasil.
 - HTTP 401 menghentikan sinkron tanpa retry (server menunda credential salah 0,5 detik).
@@ -83,7 +100,7 @@ legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
 
 ## Vault kredensial SSH
 
-- Header **🔐 Vault**: pertama kali membuat vault dengan master password (min. 8 karakter, tidak bisa dipulihkan).
+- Tombol **Vault** di header (membuka modal Pengaturan, tab **Vault SSH**): pertama kali membuat vault dengan master password (min. 8 karakter, tidak bisa dipulihkan).
   Format file `vault.enc` (scrypt + AES-256-GCM) sama dengan dashboard lama, jadi vault lama bisa disalin ke
   `%APPDATA%\Dashboard Akses Daerah\vault.enc` dan dibuka dengan master password yang sama.
 - Kredensial disimpan **per host (`ip:port` SSH)**: satu login berlaku untuk semua produk/daerah di server yang sama.
@@ -129,6 +146,29 @@ legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
   yang dipakai tes koneksi dan SFTP.
 - Salah password tidak diulang otomatis (satu kali per jenis), sehingga tidak menghabiskan percobaan login di server.
 
+## Task Redmine (monitoring dengan API key pribadi)
+
+- Tab **Task** di header. Atur di tombol **Redmine** (URL + **API access key** dari Redmine → My account; bukan Atom key). Key disimpan
+  terenkripsi (DPAPI) di `redmine-secrets.enc`, dikirim lewat header `X-Redmine-API-Key` dari main process saja (tidak pernah ke renderer,
+  tidak di URL, redirect tidak diikuti, URL wajib https kecuali localhost). 401 menghentikan polling sampai pengaturan diubah.
+- Data: semua task terbuka yang ditugaskan ke Anda **atau grup Anda** (`assigned_to_id=me`), di-poll tiap N menit (bawaan 5) dan setelah komputer
+  bangun dari tidur. Cache terenkripsi `redmine-snapshot.enc`; status notifikasi di `redmine-state.json`.
+- **Kelompok**: *Giliran saya* (New, In Progress, Feedback, Test-Passed, Pending, dan status lain), *Menunggu* (Ready to test, Testing, Request for FAT,
+  FAT, Finish FAT, Resolved), *Antrean tim* (ditugaskan ke grup), *Selesai* (Deployed, Closed, Rejected). Daftar status "menunggu" dan "selesai"
+  bisa diubah di pengaturan. **Overdue hanya dihitung untuk "Giliran saya"**.
+- **Notifikasi desktop**: task baru, perubahan status oleh orang lain (Test-Passed = siap deploy; dikembalikan dari testing), komentar baru,
+  jatuh tempo hari ini / lewat tempo, jadwal deploy (*Tanggal Deploy* + *Jam Deploy*, pengingat N menit sebelumnya; "Bebas" muncul sejak 09:00),
+  antrean tim (mati secara bawaan). Perubahan oleh Anda sendiri dikenali dari riwayat task dan tidak dinotifikasi. Putaran pertama hanya baseline.
+  Lebih dari 3 peristiwa dalam satu putaran digabung jadi satu notifikasi. Prioritas Urgent/Immediate diberi tanda ⚠. Klik notifikasi membuka detail task.
+- **Tray**: bila "tutup = sembunyikan ke tray" aktif (bawaan) dan Redmine terkonfigurasi, tombol tutup hanya menyembunyikan jendela agar polling
+  jalan; keluar lewat menu tray. Opsi autostart (versi terpasang/portable) memulai aplikasi tersembunyi bersama Windows.
+- **Aksi tulis**: di detail task, ubah status (hanya yang diizinkan workflow, lewat `allowed_statuses`) dan/atau tambah komentar, dengan
+  konfirmasi dua langkah. Memilih *Deployed* menampilkan Tanggal/Jam Deploy yang ikut dikirim. Penolakan Redmine (422, mis. field wajib) ditampilkan
+  apa adanya. Tercatat di Redmine atas nama Anda.
+- **Pemetaan ke daerah**: urutan koreksi manual (id proyek) → kode di awal nama proyek (`16.07` = `kode_area` `1607`) → nama daerah (KAB/KOTA
+  dibedakan). Proyek yang tidak cocok muncul di panel "belum terpetakan" untuk dikoreksi sekali. Kartu server menampilkan badge **N task**
+  (klik = filter task daerah/produk itu), dan detail task punya tombol **Server**.
+
 ## Status migrasi
 
 | Fase | Status |
@@ -140,3 +180,7 @@ legacy/        aplikasi web lama (acuan port vault/SFTP/terminal)
 | 5 File manager SFTP | selesai |
 | 6 Terminal SSH (Windows Terminal + login otomatis) | selesai |
 | 7 Packaging (installer NSIS + portable) | selesai |
+| 8 Redmine: koneksi, daftar task, kelompok status | selesai |
+| 9 Polling latar belakang, tray, notifikasi desktop | selesai |
+| 10 Aksi tulis: komentar + ubah status | selesai |
+| 11 Pemetaan proyek ke daerah/produk, badge di kartu | selesai |

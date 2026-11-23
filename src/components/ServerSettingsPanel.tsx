@@ -4,7 +4,7 @@ import { useStore } from '../store'
 
 type Notice = { kind: 'ok' | 'err'; text: string } | null
 
-export function SettingsDialog({ settings }: { settings: SettingsView }) {
+export function ServerSettingsPanel({ settings }: { settings: SettingsView }) {
   const { saveSettings, openSettings, sync } = useStore()
   const [form, setForm] = useState<SettingsView>(settings)
   const [password, setPassword] = useState('')
@@ -42,9 +42,9 @@ export function SettingsDialog({ settings }: { settings: SettingsView }) {
   const passwordPlaceholder = settings.hasPassword && !clearPassword ? '•••••••• (tersimpan, kosongkan untuk tetap)' : ''
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label="Pengaturan">
-      <form className="modal" onSubmit={submit}>
-        <h2>Pengaturan sumber data</h2>
+    <div className="settings-pane">
+      <form className="settings-form" onSubmit={submit}>
+        <h3>Sumber data server</h3>
 
         <label>
           URL endpoint

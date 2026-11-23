@@ -9,6 +9,9 @@ export interface UiError {
 
 export type Verified = TestResult | { status: 'testing' }
 
+// Navigasi di dalam modal Pengaturan (satu modal untuk server, task/Redmine, dan vault SSH).
+export type SettingsTab = 'server' | 'task' | 'vault'
+
 export interface FmTarget {
   hostId: string
   host: string
@@ -78,6 +81,7 @@ interface State {
   syncing: boolean
   syncError: UiError | null
   settingsOpen: boolean
+  settingsTab: SettingsTab
 
   filters: Filters
   view: View
@@ -92,7 +96,6 @@ interface State {
   testing: { done: number; total: number } | null
   checking: boolean
   unlockOpen: boolean
-  managerOpen: boolean
   // Dijalankan setelah vault berhasil dibuka (mis. membuka file manager yang diminta saat terkunci).
   afterUnlock: (() => void) | null
 
@@ -122,7 +125,7 @@ interface State {
   init: () => Promise<void>
   sync: () => Promise<void>
   saveSettings: (input: SettingsInput) => Promise<UiError | null>
-  openSettings: (open: boolean) => void
+  openSettings: (open: boolean, tab?: SettingsTab) => void
 
   setFilter: (patch: Partial<Filters>) => void
   resetFilters: () => void
@@ -147,6 +150,7 @@ export const useStore = create<State>((set, get) => ({
   syncing: false,
   syncError: null,
   settingsOpen: false,
+  settingsTab: 'server',
 
   filters: EMPTY_FILTERS,
   view: initialView(),
@@ -161,7 +165,6 @@ export const useStore = create<State>((set, get) => ({
   testing: null,
   checking: false,
   unlockOpen: false,
-  managerOpen: false,
   afterUnlock: null,
   fm: null,
   prompt: null,
@@ -230,7 +233,7 @@ export const useStore = create<State>((set, get) => ({
     set({ vault: r.data, vaultAt: Date.now() })
     if (!r.data.unlocked) {
       if (wasUnlocked || Object.keys(get().entries).length > 0) {
-        set({ entries: {}, verified: {}, managerOpen: false })
+        set({ entries: {}, verified: {} })
         if (wasUnlocked) get().showToast('Vault terkunci')
       }
     } else if (!wasUnlocked) {
@@ -239,13 +242,13 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 
+  // Tombol Vault membuka modal Pengaturan di tab Vault SSH (form buka/buat vault tampil di sana bila masih terkunci).
   openVault() {
-    if (get().vault?.unlocked) set({ managerOpen: true })
-    else set({ unlockOpen: true })
+    set({ settingsOpen: true, settingsTab: 'vault' })
   },
 
   closeVaultDialogs() {
-    set({ unlockOpen: false, managerOpen: false, afterUnlock: null })
+    set({ unlockOpen: false, afterUnlock: null })
   },
 
   async unlockVault(password) {
@@ -258,8 +261,6 @@ export const useStore = create<State>((set, get) => ({
       vaultAt: Date.now(),
       entries: l.ok ? Object.fromEntries(l.data.map((e) => [e.id, e])) : {},
       unlockOpen: false,
-      // Bila ada aksi tertunda (mis. buka file manager), jangan membuka manajer vault.
-      managerOpen: !cont,
       afterUnlock: null
     })
     cont?.()
@@ -269,7 +270,7 @@ export const useStore = create<State>((set, get) => ({
   async lockVault() {
     const r = await window.api.vault.lock()
     cancelFlag = true
-    set({ vault: r.ok ? r.data : get().vault, vaultAt: Date.now(), entries: {}, verified: {}, managerOpen: false })
+    set({ vault: r.ok ? r.data : get().vault, vaultAt: Date.now(), entries: {}, verified: {} })
     get().showToast('Vault dikunci')
   },
 
@@ -359,7 +360,8 @@ export const useStore = create<State>((set, get) => ({
       settings,
       dataset: d.ok ? d.data : null,
       syncError: s.ok ? null : { code: s.code, message: s.message },
-      settingsOpen: !!settings && !settings.hasPassword
+      settingsOpen: !!settings && !settings.hasPassword,
+      settingsTab: 'server'
     })
     void get().refreshVault()
     if (settings?.autoSync && settings.hasPassword && settings.username) await get().sync()
@@ -380,8 +382,8 @@ export const useStore = create<State>((set, get) => ({
     return null
   },
 
-  openSettings(open) {
-    set({ settingsOpen: open })
+  openSettings(open, tab) {
+    set(tab ? { settingsOpen: open, settingsTab: tab } : { settingsOpen: open })
   },
 
   setFilter(patch) {

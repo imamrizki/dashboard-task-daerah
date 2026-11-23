@@ -108,6 +108,7 @@ export type ErrorCode =
   | 'NO_VSCODE'
   | 'TOO_LARGE'
   | 'SFTP'
+  | 'REJECTED'
   | 'UNKNOWN'
 
 export type Result<T> = { ok: true; data: T } | { ok: false; code: ErrorCode; message: string }
@@ -209,4 +210,213 @@ export interface TransferSummary {
 export interface HostProbe {
   ip: string
   port: number
+}
+
+// ---- Redmine (monitoring task dengan API key pribadi) ----
+
+export interface RedmineSettings {
+  baseUrl: string
+  pollMinutes: number
+  timeoutSec: number
+  // Notifikasi desktop dan perilaku latar belakang.
+  notifyEnabled: boolean
+  notifyAssigned: boolean
+  notifyTeamQueue: boolean
+  notifyStatus: boolean
+  notifyComment: boolean
+  notifyDue: boolean
+  notifyDeploy: boolean
+  // Pengingat deploy N menit sebelum Jam Deploy.
+  deployLeadMin: number
+  // Tutup jendela = tetap berjalan di tray (perlu agar notifikasi muncul).
+  runInTray: boolean
+  autoStart: boolean
+  // Nama status (huruf kecil tidak berpengaruh). Status di luar dua daftar ini dianggap "giliran saya".
+  waitingStatuses: string[]
+  doneStatuses: string[]
+  // Koreksi pemetaan manual: id proyek Redmine -> kode_area daerah.
+  projectMap: Record<string, string>
+}
+
+export interface RedmineSettingsView extends RedmineSettings {
+  hasKey: boolean
+}
+
+// apiKey: undefined = pertahankan yang tersimpan, null = hapus, string = ganti.
+export interface RedmineSettingsInput extends RedmineSettings {
+  apiKey?: string | null
+}
+
+export const DEFAULT_REDMINE_SETTINGS: RedmineSettings = {
+  baseUrl: 'https://redmine.recis.co.id',
+  pollMinutes: 5,
+  timeoutSec: 30,
+  notifyEnabled: true,
+  notifyAssigned: true,
+  notifyTeamQueue: false,
+  notifyStatus: true,
+  notifyComment: true,
+  notifyDue: true,
+  notifyDeploy: true,
+  deployLeadMin: 30,
+  runInTray: true,
+  autoStart: false,
+  waitingStatuses: ['Ready to test', 'Testing', 'Request for FAT', 'FAT', 'Finish FAT', 'Resolved'],
+  doneStatuses: ['Deployed', 'Closed', 'Rejected'],
+  projectMap: {}
+}
+
+export interface RmRef {
+  id: number
+  name: string
+}
+
+export interface RmIssue {
+  id: number
+  subject: string
+  // Teks Textile mentah, dipotong 4000 karakter.
+  description: string
+  projectId: number
+  projectName: string
+  tracker: string
+  trackerId: number
+  status: RmRef
+  priority: RmRef
+  author: string
+  assignedTo: RmRef | null
+  // true bila ditugaskan langsung ke pengguna (bukan lewat grup).
+  mine: boolean
+  startDate: string | null
+  dueDate: string | null
+  doneRatio: number
+  estimatedHours: number | null
+  createdOn: string
+  updatedOn: string
+  version: string
+  versionId: number | null
+  // Custom field terpilih (kosong bila tidak ada).
+  product: string
+  points: string
+  deployDate: string
+  deployTime: string
+  testFailedCycle: number
+  // true bila diambil lewat kueri task tertutup (riwayat terbatas); tidak ikut deteksi perubahan/notifikasi.
+  closed?: boolean
+  // Semua custom field (termasuk yang kosong; id dipakai saat mengubah nilainya).
+  fields: { id: number; name: string; value: string }[]
+}
+
+export interface RmStatus {
+  id: number
+  name: string
+  closed: boolean
+}
+
+export interface RmJournal {
+  id: number
+  user: RmRef
+  notes: string
+  createdOn: string
+  // Perubahan field, mis. "Status: In Progress -> Ready to test".
+  changes: string[]
+}
+
+export interface RmAttachment {
+  id: number
+  filename: string
+  size: number
+  contentType: string
+  description: string
+  author: string
+  createdOn: string
+}
+
+// Task terkait (relasi) atau subtask pada halaman detail.
+export interface RmRelated {
+  id: number
+  // "Related to", "Blocks", dst.; kosong untuk subtask.
+  relation: string
+  subject: string
+  tracker: string
+  projectName: string
+  status: string
+  closed: boolean
+  dueDate: string | null
+  doneRatio: number
+}
+
+export interface RmIssueDetail {
+  issue: RmIssue
+  related: RmRelated[]
+  subtasks: RmRelated[]
+  journals: RmJournal[]
+  allowedStatuses: RmStatus[]
+  attachments: RmAttachment[]
+  // Peringatan tidak fatal setelah simpan (mis. task tersimpan tetapi pencatatan waktu gagal).
+  warning?: string
+}
+
+export interface RmOption {
+  id: number
+  name: string
+}
+
+// Definisi custom field task. Hanya tersedia bila akun boleh membaca /custom_fields.json (biasanya admin).
+export interface RmFieldDef {
+  id: number
+  name: string
+  format: string
+  required: boolean
+  multiple: boolean
+  options: string[] | null
+}
+
+// Pilihan untuk form edit task; bagian yang gagal diambil (mis. 403) berisi daftar kosong.
+export interface RmIssueMeta {
+  trackers: RmOption[]
+  priorities: RmOption[]
+  users: RmOption[]
+  versions: RmOption[]
+  activities: RmOption[]
+  fieldDefs: RmFieldDef[] | null
+}
+
+export interface RedmineSnapshot {
+  version: 1
+  syncedAt: string
+  me: RmRef
+  issues: RmIssue[]
+}
+
+export interface RedmineState {
+  // Pengaturan lengkap berhasil dimuat dan ada API key.
+  configured: boolean
+  polling: boolean
+  lastError: { code: ErrorCode; message: string } | null
+}
+
+export interface RedmineUpdate {
+  notes?: string
+  privateNotes?: boolean
+  statusId?: number
+  trackerId?: number
+  subject?: string
+  description?: string
+  priorityId?: number
+  // null = kosongkan
+  assignedToId?: number | null
+  fixedVersionId?: number | null
+  startDate?: string | null
+  dueDate?: string | null
+  estimatedHours?: number | null
+  doneRatio?: number
+  // Nilai custom field yang berubah (mis. Tanggal Deploy).
+  customFields?: { id: number; value: string }[]
+  // Catatan waktu kerja; dikirim sebagai time entry terpisah setelah task tersimpan.
+  timeEntry?: { hours: number; activityId: number; comments?: string }
+}
+
+export interface RedmineTestInfo {
+  user: string
+  login: string
 }

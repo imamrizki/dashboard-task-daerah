@@ -1,3 +1,4 @@
+import { CircleCheck, CircleX, Eye, EyeOff, KeyRound, Loader, Lock, LockOpen, PlugZap, Trash2, TriangleAlert, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { VaultReveal } from '../../shared/types'
 import { buildHostRows, filterRows, isReadyEntry, type HostRow, type RowFilter } from '../lib/hosts'
@@ -12,17 +13,33 @@ function StatusCell({ v, onForget }: { v: Verified | undefined; onForget: () => 
   if (!v) return <span className="muted">—</span>
   switch (v.status) {
     case 'testing':
-      return <span className="muted">⏳ menguji…</span>
+      return (
+        <span className="muted with-icon">
+          <Loader className="spin" /> menguji…
+        </span>
+      )
     case 'ok':
-      return <span className="st-ok">✔ Berhasil{v.ms !== undefined ? ` (${v.ms} ms)` : ''}</span>
+      return (
+        <span className="st-ok with-icon">
+          <CircleCheck /> Berhasil{v.ms !== undefined ? ` (${v.ms} ms)` : ''}
+        </span>
+      )
     case 'auth':
-      return <span className="st-bad" title={v.message}>✘ Login gagal</span>
+      return (
+        <span className="st-bad with-icon" title={v.message}>
+          <CircleX /> Login gagal
+        </span>
+      )
     case 'unreachable':
-      return <span className="st-warn" title={v.message}>⚠ Tidak terjangkau</span>
+      return (
+        <span className="st-warn with-icon" title={v.message}>
+          <TriangleAlert /> Tidak terjangkau
+        </span>
+      )
     case 'hostkey':
       return (
-        <span className="st-warn" title={v.message}>
-          ⚠ Host key berubah{' '}
+        <span className="st-warn with-icon" title={v.message}>
+          <TriangleAlert /> Host key berubah{' '}
           <button className="link-btn" onClick={onForget}>
             lupakan
           </button>
@@ -31,7 +48,11 @@ function StatusCell({ v, onForget }: { v: Verified | undefined; onForget: () => 
     case 'nocred':
       return <span className="muted">Belum ada kredensial</span>
     default:
-      return <span className="st-warn" title={v.message}>⚠ {v.message ?? 'Galat'}</span>
+      return (
+        <span className="st-warn with-icon" title={v.message}>
+          <TriangleAlert /> {v.message ?? 'Galat'}
+        </span>
+      )
   }
 }
 
@@ -40,7 +61,7 @@ export function VaultManager() {
   const verified = useStore((s) => s.verified)
   const testing = useStore((s) => s.testing)
   const dataset = useStore((s) => s.dataset)
-  const { runTests, cancelTests, bulkSet, importEntries, removeEntries, lockVault, closeVaultDialogs, showToast } = useStore.getState()
+  const { runTests, cancelTests, bulkSet, importEntries, removeEntries, lockVault, showToast } = useStore.getState()
 
   const items = useMemo(() => dataset?.items ?? [], [dataset])
   const rows = useMemo(() => buildHostRows(items, entries), [items, entries])
@@ -146,16 +167,19 @@ export function VaultManager() {
   const withCreds = rows.filter((r) => isReadyEntry(r.entry)).length
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label="Manajer vault">
-      <div className="modal wide">
+    <div className="vault-wrap" aria-label="Manajer vault">
+      <div className="vault-panel">
         <div className="actions">
-          <h2>🔓 Vault kredensial SSH</h2>
+          <h3 className="with-icon">
+            <LockOpen /> Kredensial SSH per server
+          </h3>
           <span className="muted small">
             {rows.length} server unik · {withCreds} sudah punya kredensial
           </span>
           <span className="spacer" />
-          <button onClick={() => void lockVault()}>🔒 Kunci</button>
-          <button onClick={closeVaultDialogs}>Tutup</button>
+          <button onClick={() => void lockVault()}>
+            <Lock /> Kunci
+          </button>
         </div>
 
         <div className="toolbar">
@@ -201,12 +225,12 @@ export function VaultManager() {
               Terapkan
             </button>
             <button onClick={() => void remove()} disabled={sel.size === 0}>
-              🗑 Hapus kredensial
+              <Trash2 /> Hapus kredensial
             </button>
             <span className="spacer" />
             <input ref={fileRef} type="file" accept=".csv,.txt" hidden onChange={(e) => void importCsv(e.target.files?.[0])} />
             <button onClick={() => fileRef.current?.click()} title="Format: host[:port],username,password[,path_key]">
-              📥 Impor CSV
+              <Upload /> Impor CSV
             </button>
             {testing ? (
               <button onClick={cancelTests}>
@@ -214,7 +238,7 @@ export function VaultManager() {
               </button>
             ) : (
               <button onClick={startTest} title="Uji login nyata ke server terpilih (atau semua yang tampil)">
-                🧪 Test koneksi
+                <PlugZap /> Test koneksi
               </button>
             )}
           </div>
@@ -262,7 +286,7 @@ export function VaultManager() {
                       {e ? (
                         <>
                           <strong>{e.username || '—'}</strong>{' '}
-                          <span className="muted">{e.hasPassword ? '••••••' : ''}{e.privateKeyPath ? ' 🔑' : ''}</span>
+                          <span className="muted">{e.hasPassword ? '••••••' : ''}{e.privateKeyPath ? <KeyRound className="ico-inline" aria-label="memakai private key" /> : null}</span>
                           {rv && (
                             <div className="mono revealed">
                               {rv.username} / {rv.password || '(tanpa password)'}
@@ -280,7 +304,7 @@ export function VaultManager() {
                     <td>
                       {e && (
                         <button className="icon-btn" onClick={() => void reveal(r.id)} title="Tampilkan/sembunyikan (10 detik)" aria-label={`Tampilkan kredensial ${r.id}`}>
-                          👁
+                          {rv ? <EyeOff /> : <Eye />}
                         </button>
                       )}
                     </td>

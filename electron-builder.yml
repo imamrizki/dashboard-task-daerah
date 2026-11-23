@@ -25,6 +25,9 @@ electronLanguages:
 extraResources:
   - from: resources/askpass.js
     to: askpass.js
+  # Ikon tray dibaca saat runtime dari berkas biasa.
+  - from: resources/icon.ico
+    to: icon.ico
 
 # Pengerasan biner. runAsNode HARUS aktif: helper askpass dijalankan sebagai Node lewat ELECTRON_RUN_AS_NODE.
 electronFuses:

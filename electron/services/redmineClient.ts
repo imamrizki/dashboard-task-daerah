@@ -1,0 +1,349 @@
+// Klien REST Redmine: header X-Redmine-API-Key, redirect tidak diikuti, tanpa credential di URL.
+import type { RedmineUpdate, RmAttachment, RmFieldDef, RmIssue, RmIssueMeta, RmJournal, RmOption, RmRelated, RmStatus } from '../../shared/types'
+import { buildRelated, normalizeAttachments, normalizeIssue, normalizeJournals, normalizeRelations, normalizeStatuses } from '../../shared/redmine'
+import { AppError } from './errors'
+
+export interface RmConfig {
+  baseUrl: string
+  apiKey: string
+  timeoutMs: number
+}
+
+export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>
+
+const PAGE = 100
+const MAX_PAGES = 5
+
+type Query = Record<string, string | number>
+
+function messageFromErrors(body: unknown): string {
+  const errors = (body as { errors?: unknown })?.errors
+  if (Array.isArray(errors) && errors.length > 0) return errors.map(String).join('; ')
+  return 'Redmine menolak perubahan.'
+}
+
+async function request(cfg: RmConfig, fetchFn: FetchFn, method: 'GET' | 'PUT' | 'POST', path: string, query: Query = {}, body?: unknown): Promise<unknown> {
+  const url = new URL(cfg.baseUrl.replace(/\/+$/, '') + path)
+  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, String(v))
+
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-Redmine-API-Key': cfg.apiKey }
+  let payload: string | undefined
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    payload = JSON.stringify(body)
+  }
+
+  let res: Response
+  try {
+    res = await fetchFn(url.toString(), { method, headers, body: payload, redirect: 'error', signal: AbortSignal.timeout(cfg.timeoutMs) })
+  } catch (err) {
+    const e = err as { name?: string; message?: string; cause?: { code?: string } }
+    if (e.name === 'TimeoutError' || e.name === 'AbortError') {
+      throw new AppError('TIMEOUT', `Redmine tidak merespons dalam ${Math.round(cfg.timeoutMs / 1000)} detik.`)
+    }
+    throw new AppError('NETWORK', `Tidak bisa menghubungi Redmine (${e.cause?.code ?? e.message ?? 'error jaringan'}).`)
+  }
+
+  if (res.status === 401) throw new AppError('AUTH', 'API key ditolak Redmine (HTTP 401). Periksa key di My account → API access key.')
+  if (res.status === 403) throw new AppError('HTTP', 'Akses ditolak (HTTP 403). REST API mungkin belum diaktifkan, atau akun tidak berhak.')
+  if (res.status === 404) throw new AppError('HTTP', 'Tidak ditemukan di Redmine (HTTP 404).')
+
+  let json: unknown = null
+  const text = await res.text()
+  if (text.trim() !== '') {
+    try {
+      json = JSON.parse(text)
+    } catch {
+      if (res.ok) throw new AppError('BAD_RESPONSE', 'Respons Redmine bukan JSON yang valid.')
+    }
+  }
+  if (res.status === 422) throw new AppError('REJECTED', messageFromErrors(json))
+  if (!res.ok) throw new AppError('HTTP', `Redmine membalas HTTP ${res.status}.`)
+  return json
+}
+
+export async function getCurrentUser(cfg: RmConfig, fetchFn: FetchFn): Promise<{ id: number; login: string; name: string }> {
+  const json = (await request(cfg, fetchFn, 'GET', '/users/current.json')) as { user?: Record<string, unknown> } | null
+  const u = json?.user
+  if (!u || typeof u.id !== 'number') throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat data pengguna.')
+  const name = `${typeof u.firstname === 'string' ? u.firstname : ''} ${typeof u.lastname === 'string' ? u.lastname : ''}`.replace(/\s+/g, ' ').trim()
+  return { id: u.id, login: typeof u.login === 'string' ? u.login : '', name: name || String(u.login ?? '') }
+}
+
+export async function listStatuses(cfg: RmConfig, fetchFn: FetchFn): Promise<RmStatus[]> {
+  return normalizeStatuses(await request(cfg, fetchFn, 'GET', '/issue_statuses.json'))
+}
+
+// Semua task terbuka yang ditugaskan ke pengguna atau grupnya ("me"). Redmine membatasi 100 per halaman.
+export async function listMyIssues(cfg: RmConfig, fetchFn: FetchFn, meId: number): Promise<RmIssue[]> {
+  const out: RmIssue[] = []
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const json = (await request(cfg, fetchFn, 'GET', '/issues.json', {
+      assigned_to_id: 'me',
+      status_id: 'open',
+      sort: 'updated_on:desc',
+      limit: PAGE,
+      offset: page * PAGE
+    })) as { issues?: unknown[]; total_count?: number } | null
+    if (!json || !Array.isArray(json.issues)) throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat daftar task.')
+    for (const raw of json.issues) {
+      const i = normalizeIssue(raw, meId)
+      if (i) out.push(i)
+    }
+    const total = typeof json.total_count === 'number' ? json.total_count : out.length
+    if (json.issues.length < PAGE || (page + 1) * PAGE >= total) break
+  }
+  return out
+}
+
+// Task tertutup (Closed/Rejected) yang diperbarui sejak tanggal tertentu, untuk tab Selesai. Dibatasi 2 halaman.
+export async function listMyClosedIssues(cfg: RmConfig, fetchFn: FetchFn, meId: number, since: string): Promise<RmIssue[]> {
+  const out: RmIssue[] = []
+  for (let page = 0; page < 2; page++) {
+    const json = (await request(cfg, fetchFn, 'GET', '/issues.json', {
+      assigned_to_id: 'me',
+      status_id: 'closed',
+      updated_on: `>=${since}`,
+      sort: 'updated_on:desc',
+      limit: PAGE,
+      offset: page * PAGE
+    })) as { issues?: unknown[]; total_count?: number } | null
+    if (!json || !Array.isArray(json.issues)) throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat daftar task.')
+    for (const raw of json.issues) {
+      const i = normalizeIssue(raw, meId)
+      if (i) out.push({ ...i, closed: true })
+    }
+    const total = typeof json.total_count === 'number' ? json.total_count : out.length
+    if (json.issues.length < PAGE || (page + 1) * PAGE >= total) break
+  }
+  return out
+}
+
+export interface IssueDetailRaw {
+  issue: RmIssue
+  journals: RmJournal[]
+  allowedStatuses: RmStatus[]
+  attachments: RmAttachment[]
+  related: RmRelated[]
+  subtasks: RmRelated[]
+}
+
+export async function getIssue(cfg: RmConfig, fetchFn: FetchFn, id: number, meId: number, statuses: RmStatus[]): Promise<IssueDetailRaw> {
+  const json = (await request(cfg, fetchFn, 'GET', `/issues/${id}.json`, { include: 'journals,allowed_statuses,attachments,relations,children' })) as {
+    issue?: Record<string, unknown>
+  } | null
+  const raw = json?.issue
+  const issue = raw ? normalizeIssue(raw, meId, true) : null
+  if (!raw || !issue) throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat task.')
+  const rels = normalizeRelations(raw.relations, id)
+  const kids: { id: number; relation: string; subject?: string }[] = []
+  if (Array.isArray(raw.children)) {
+    for (const c of raw.children) {
+      const r = typeof c === 'object' && c !== null ? (c as Record<string, unknown>) : null
+      if (r && typeof r.id === 'number') kids.push({ id: r.id, relation: '', subject: typeof r.subject === 'string' ? r.subject : '' })
+    }
+  }
+  // Satu permintaan tambahan untuk subject/status; bila gagal, daftar tetap tampil tanpa rincian.
+  let summary: unknown = null
+  const ids = [...new Set([...rels, ...kids].map((e) => e.id))].slice(0, 100)
+  if (ids.length > 0) {
+    try {
+      summary = ((await request(cfg, fetchFn, 'GET', '/issues.json', { issue_id: ids.join(','), status_id: '*', limit: 100 })) as { issues?: unknown } | null)
+        ?.issues
+    } catch (e) {
+      if (e instanceof AppError && e.code === 'AUTH') throw e
+    }
+  }
+  return {
+    issue,
+    journals: normalizeJournals(raw.journals, statuses),
+    allowedStatuses: normalizeStatuses({ issue_statuses: raw.allowed_statuses }),
+    attachments: normalizeAttachments(raw.attachments),
+    related: buildRelated(rels, summary, statuses),
+    subtasks: buildRelated(kids, summary, statuses)
+  }
+}
+
+export async function updateIssue(cfg: RmConfig, fetchFn: FetchFn, id: number, change: RedmineUpdate): Promise<{ timeError?: string }> {
+  const issue: Record<string, unknown> = {}
+  if (change.notes !== undefined && change.notes.trim() !== '') {
+    issue.notes = change.notes
+    if (change.privateNotes) issue.private_notes = true
+  }
+  if (change.statusId !== undefined) issue.status_id = change.statusId
+  if (change.trackerId !== undefined) issue.tracker_id = change.trackerId
+  if (change.subject !== undefined) issue.subject = change.subject
+  if (change.description !== undefined) issue.description = change.description
+  if (change.priorityId !== undefined) issue.priority_id = change.priorityId
+  // Redmine mengosongkan isian lewat string kosong.
+  if (change.assignedToId !== undefined) issue.assigned_to_id = change.assignedToId ?? ''
+  if (change.fixedVersionId !== undefined) issue.fixed_version_id = change.fixedVersionId ?? ''
+  if (change.startDate !== undefined) issue.start_date = change.startDate ?? ''
+  if (change.dueDate !== undefined) issue.due_date = change.dueDate ?? ''
+  if (change.estimatedHours !== undefined) issue.estimated_hours = change.estimatedHours ?? ''
+  if (change.doneRatio !== undefined) issue.done_ratio = change.doneRatio
+  if (change.customFields && change.customFields.length > 0) issue.custom_fields = change.customFields
+  const hasIssue = Object.keys(issue).length > 0
+  if (!hasIssue && !change.timeEntry) throw new AppError('INVALID', 'Tidak ada perubahan untuk dikirim.')
+  if (hasIssue) await request(cfg, fetchFn, 'PUT', `/issues/${id}.json`, {}, { issue })
+  if (change.timeEntry) {
+    const t = change.timeEntry
+    try {
+      await request(
+        cfg,
+        fetchFn,
+        'POST',
+        '/time_entries.json',
+        {},
+        { time_entry: { issue_id: id, hours: t.hours, activity_id: t.activityId, ...(t.comments ? { comments: t.comments } : {}) } }
+      )
+    } catch (err) {
+      // Task sudah tersimpan; kegagalan catatan waktu dilaporkan terpisah agar tidak dikira semuanya gagal.
+      if (!hasIssue) throw err
+      return { timeError: err instanceof AppError ? err.message : 'Catatan waktu gagal disimpan.' }
+    }
+  }
+  return {}
+}
+
+const opt = (raw: unknown, key: string): RmOption[] => {
+  const list = (raw as Record<string, unknown> | null)?.[key]
+  if (!Array.isArray(list)) return []
+  const out: RmOption[] = []
+  for (const x of list) {
+    const r = x as { id?: unknown; name?: unknown }
+    if (typeof r?.id === 'number') out.push({ id: r.id, name: typeof r.name === 'string' ? r.name : String(r.id) })
+  }
+  return out
+}
+
+export function parseFieldDefs(raw: unknown): RmFieldDef[] | null {
+  const list = (raw as { custom_fields?: unknown[] } | null)?.custom_fields
+  if (!Array.isArray(list)) return null
+  const out: RmFieldDef[] = []
+  for (const x of list) {
+    const r = x as Record<string, unknown>
+    if (r.customized_type !== 'issue' || typeof r.id !== 'number') continue
+    const pv = Array.isArray(r.possible_values)
+      ? (r.possible_values as { value?: unknown }[]).map((v) => (typeof v?.value === 'string' ? v.value : '')).filter((v) => v !== '')
+      : null
+    out.push({
+      id: r.id,
+      name: typeof r.name === 'string' ? r.name : '',
+      format: typeof r.field_format === 'string' ? r.field_format : 'string',
+      required: r.is_required === true,
+      multiple: r.multiple === true,
+      options: pv && pv.length > 0 ? pv : null
+    })
+  }
+  return out
+}
+
+// Pilihan untuk form edit. Tiap bagian diambil terpisah: yang ditolak (mis. 403 tanpa izin) menjadi daftar kosong.
+export async function getIssueMeta(cfg: RmConfig, fetchFn: FetchFn, projectId: number): Promise<RmIssueMeta> {
+  const soft = async <T>(p: Promise<T>, fallback: T): Promise<T> => {
+    try {
+      return await p
+    } catch (err) {
+      // Kunci ditolak berarti semuanya gagal; teruskan agar pesan yang benar muncul.
+      if (err instanceof AppError && err.code === 'AUTH') throw err
+      return fallback
+    }
+  }
+  const get = (path: string, query: Query = {}) => request(cfg, fetchFn, 'GET', path, query)
+
+  const members = async (): Promise<RmOption[]> => {
+    const out = new Map<number, RmOption>()
+    for (let page = 0; page < 3; page++) {
+      const j = (await get(`/projects/${projectId}/memberships.json`, { limit: PAGE, offset: page * PAGE })) as {
+        memberships?: { user?: { id?: number; name?: string }; group?: { id?: number; name?: string } }[]
+        total_count?: number
+      } | null
+      const list = j?.memberships ?? []
+      for (const m of list) {
+        const u = m.user ?? m.group
+        if (u && typeof u.id === 'number') out.set(u.id, { id: u.id, name: (u.name ?? String(u.id)).replace(/\s+/g, ' ') })
+      }
+      if (list.length < PAGE || (page + 1) * PAGE >= (j?.total_count ?? 0)) break
+    }
+    return [...out.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  const versions = async (): Promise<RmOption[]> => {
+    const j = (await get(`/projects/${projectId}/versions.json`)) as { versions?: { id?: number; name?: string; status?: string }[] } | null
+    // Versi yang sudah ditutup tidak bisa dipilih di Redmine.
+    return (j?.versions ?? [])
+      .filter((v) => typeof v.id === 'number' && v.status !== 'closed')
+      .map((v) => ({ id: v.id as number, name: v.name ?? String(v.id) }))
+  }
+
+  const [trackers, priorities, activities, vers, users, defs] = await Promise.all([
+    soft(
+      get('/trackers.json').then((j) => opt(j, 'trackers')),
+      [] as RmOption[]
+    ),
+    soft(
+      get('/enumerations/issue_priorities.json').then((j) => opt(j, 'issue_priorities')),
+      [] as RmOption[]
+    ),
+    soft(
+      get('/enumerations/time_entry_activities.json').then((j) => opt(j, 'time_entry_activities')),
+      [] as RmOption[]
+    ),
+    soft(versions(), [] as RmOption[]),
+    soft(members(), [] as RmOption[]),
+    soft(
+      get('/custom_fields.json').then((j) => parseFieldDefs(j)),
+      null as RmFieldDef[] | null
+    )
+  ])
+  return { trackers, priorities, users, versions: vers, activities, fieldDefs: defs }
+}
+
+export interface DownloadedAttachment {
+  filename: string
+  contentType: string
+  data: Buffer
+}
+
+// Unduh isi lampiran. URL isi berasal dari respons Redmine, jadi wajib satu origin dengan baseUrl
+// (kalau tidak, API key bisa terkirim ke host lain); redirect tidak diikuti.
+export async function downloadAttachment(cfg: RmConfig, fetchFn: FetchFn, id: number, maxBytes: number): Promise<DownloadedAttachment> {
+  const meta = (await request(cfg, fetchFn, 'GET', `/attachments/${id}.json`)) as { attachment?: Record<string, unknown> } | null
+  const a = meta?.attachment
+  const contentUrl = typeof a?.content_url === 'string' ? a.content_url : ''
+  const size = typeof a?.filesize === 'number' ? a.filesize : 0
+  if (!a || contentUrl === '') throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat lampiran.')
+  if (size > maxBytes) throw new AppError('INVALID', `Lampiran terlalu besar (${(size / 1048576).toFixed(1)} MB; batas ${Math.round(maxBytes / 1048576)} MB).`)
+
+  let target: URL
+  try {
+    target = new URL(contentUrl)
+  } catch {
+    throw new AppError('BAD_RESPONSE', 'Alamat lampiran dari Redmine tidak valid.')
+  }
+  if (target.origin !== new URL(cfg.baseUrl).origin) throw new AppError('BAD_RESPONSE', 'Alamat lampiran bukan milik server Redmine; unduhan dibatalkan.')
+
+  let res: Response
+  try {
+    res = await fetchFn(target.toString(), {
+      method: 'GET',
+      headers: { 'X-Redmine-API-Key': cfg.apiKey },
+      redirect: 'error',
+      signal: AbortSignal.timeout(Math.max(cfg.timeoutMs, 60_000))
+    })
+  } catch (err) {
+    const e = err as { name?: string; message?: string }
+    if (e.name === 'TimeoutError' || e.name === 'AbortError') throw new AppError('TIMEOUT', 'Unduhan lampiran melewati batas waktu.')
+    throw new AppError('NETWORK', 'Tidak bisa mengunduh lampiran dari Redmine.')
+  }
+  if (res.status === 401) throw new AppError('AUTH', 'API key ditolak Redmine (HTTP 401).')
+  if (!res.ok) throw new AppError('HTTP', `Redmine membalas HTTP ${res.status} saat mengunduh lampiran.`)
+  const data = Buffer.from(await res.arrayBuffer())
+  if (data.length > maxBytes) throw new AppError('INVALID', 'Lampiran terlalu besar.')
+  return {
+    filename: typeof a.filename === 'string' ? a.filename : `lampiran-${id}`,
+    contentType: typeof a.content_type === 'string' ? a.content_type : '',
+    data
+  }
+}

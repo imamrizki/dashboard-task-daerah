@@ -3,6 +3,15 @@ import type { Api } from '../../shared/ipc'
 
 const invoke = <T>(channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as Promise<T>
 
+// Langganan event dari main process; callback hanya menerima payload (objek Electron tidak diteruskan).
+function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
+  const handler = (_e: unknown, payload: T) => cb(payload)
+  ipcRenderer.on(channel, handler)
+  return () => {
+    ipcRenderer.removeListener(channel, handler)
+  }
+}
+
 const api: Api = {
   settings: {
     get: () => invoke('settings:get'),
@@ -57,6 +66,26 @@ const api: Api = {
   },
   hosts: {
     check: (hosts) => invoke('hosts:check', hosts)
+  },
+  redmine: {
+    settings: {
+      get: () => invoke('redmine:settings:get'),
+      save: (input) => invoke('redmine:settings:save', input),
+      test: (input) => invoke('redmine:settings:test', input)
+    },
+    state: () => invoke('redmine:state'),
+    snapshot: () => invoke('redmine:snapshot'),
+    refresh: () => invoke('redmine:refresh'),
+    issue: (id) => invoke('redmine:issue', id),
+    attachmentPreview: (id) => invoke('redmine:attachment:preview', id),
+    attachmentOpen: (id) => invoke('redmine:attachment:open', id),
+    attachmentSave: (id) => invoke('redmine:attachment:save', id),
+    meta: (projectId) => invoke('redmine:meta', projectId),
+    update: (id, change) => invoke('redmine:update', id, change),
+    testNotify: () => invoke('redmine:testNotify'),
+    onSnapshot: (cb) => subscribe('redmine:snapshot', cb),
+    onState: (cb) => subscribe('redmine:state', cb),
+    onFocus: (cb) => subscribe('redmine:focus', cb)
   }
 }
 

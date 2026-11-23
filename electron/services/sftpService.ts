@@ -37,7 +37,8 @@ export async function connect(req: SftpConnectReq): Promise<SftpSession> {
   if (!password && !privateKeyPath) throw new AppError('NEED_CREDS', 'Password atau private key belum diisi.')
   const privateKey = privateKeyPath ? readPrivateKey(privateKeyPath) : undefined
 
-  const label = String(req.label || `${username}@${req.host}:${req.port}`).slice(0, 120)
+  // Label sesi selalu "username@host:port" (UI menampilkannya sebagai "login sebagai <username>"); req.label hanya untuk judul dialog.
+  const label = `${username}@${req.host}:${req.port}`
   const session = await manager.connect({ host: req.host, port: req.port, username, password, privateKey, passphrase }, label)
 
   // Simpan hanya setelah login terbukti berhasil.

@@ -1,12 +1,13 @@
+import { ChartBar, LayoutGrid, Radar, Table2, type LucideIcon } from 'lucide-react'
 import type { ServerItem } from '../../shared/types'
 import type { CredFilter, DbFilter } from '../lib/data'
 import { productColor } from '../lib/productColors'
 import { useStore, type View } from '../store'
 
-const VIEWS: { id: View; label: string }[] = [
-  { id: 'cards', label: '📑 Kartu' },
-  { id: 'table', label: '📋 Tabel' },
-  { id: 'stats', label: '📈 Statistik' }
+const VIEWS: { id: View; label: string; Icon: LucideIcon }[] = [
+  { id: 'cards', label: 'Kartu', Icon: LayoutGrid },
+  { id: 'table', label: 'Tabel', Icon: Table2 },
+  { id: 'stats', label: 'Statistik', Icon: ChartBar }
 ]
 
 export function Toolbar({ items, filtered }: { items: ServerItem[]; filtered: ServerItem[] }) {
@@ -57,16 +58,17 @@ export function Toolbar({ items, filtered }: { items: ServerItem[]; filtered: Se
           aria-label="Filter kredensial"
         >
           <option value="ALL">Semua Kredensial</option>
-          <option value="ready">✔ Siap konek</option>
+          <option value="ready">Siap konek</option>
           <option value="none">Belum ada kredensial</option>
         </select>
         <button onClick={checkShown} disabled={checking} title="Tes TCP ke port SSH (tanpa login, aman dari lockout)">
-          {checking ? 'Mengecek…' : '📡 Cek koneksi'}
+          <Radar className={checking ? 'spin' : ''} />
+          {checking ? 'Mengecek…' : 'Cek koneksi'}
         </button>
         <div className="segmented" role="tablist" aria-label="Tampilan">
-          {VIEWS.map((v) => (
-            <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? 'active' : ''} onClick={() => setView(v.id)}>
-              {v.label}
+          {VIEWS.map(({ id, label, Icon }) => (
+            <button key={id} role="tab" aria-selected={view === id} className={view === id ? 'active' : ''} onClick={() => setView(id)}>
+              <Icon /> {label}
             </button>
           ))}
         </div>

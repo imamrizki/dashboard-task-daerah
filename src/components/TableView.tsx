@@ -1,3 +1,4 @@
+import { FolderOpen, Terminal, User } from 'lucide-react'
 import type { ServerItem } from '../../shared/types'
 import { dbEngine, hostLabel } from '../lib/data'
 import { useStore } from '../store'
@@ -36,7 +37,11 @@ export function TableView({ groups }: { groups: [string, ServerItem[]][] }) {
                   </td>
                   <td>
                     <strong>{i.kota_kabupaten}</strong>
-                    {i.nama && <div className="muted small">👤 {i.nama}</div>}
+                    {i.nama && (
+                      <div className="muted small with-icon">
+                        <User /> {i.nama}
+                      </div>
+                    )}
                   </td>
                   <td>{i.kode_area || '-'}</td>
                   <td>{i.versi || '-'}</td>
@@ -46,12 +51,12 @@ export function TableView({ groups }: { groups: [string, ServerItem[]][] }) {
                     {ssh && <CopyButton text={ssh} message="Host SSH disalin!" title="Salin IP:Port SSH" />}
                     {ssh && (
                       <button className="sc-btn" onClick={(e) => openFm(i, e.shiftKey)} title="File manager SFTP (Shift+klik = isi kredensial manual)">
-                        📁 File
+                        <FolderOpen /> File
                       </button>
                     )}
                     {ssh && (
                       <button className="sc-btn" onClick={(e) => openTerminal(i, e.shiftKey)} title="Terminal SSH di Windows Terminal (Shift+klik = isi kredensial manual)">
-                        ⌨️ Terminal
+                        <Terminal /> Terminal
                       </button>
                     )}
                   </td>

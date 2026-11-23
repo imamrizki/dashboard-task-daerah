@@ -1,0 +1,105 @@
+import { areaProductKey, bucketOf, buildAreaIndex, isDueToday, localDate, isOverdue, matchArea, productName, type Bucket, type MatchHow } from '../../shared/redmine'
+import type { RedmineSettings, RmIssue, ServerItem } from '../../shared/types'
+
+export interface TaskRow {
+  issue: RmIssue
+  bucket: Bucket
+  overdue: boolean
+  dueToday: boolean
+  area: { code: string; how: MatchHow } | null
+  // Kunci kartu server "kode|PRODUK"; null bila daerah belum terpetakan.
+  key: string | null
+}
+
+export function buildRows(issues: RmIssue[], items: ServerItem[], s: RedmineSettings, today: string): TaskRow[] {
+  const index = buildAreaIndex(items)
+  return issues.map((issue) => {
+    const bucket = bucketOf(issue, s)
+    const area = matchArea(index, issue.projectId, issue.projectName, s.projectMap)
+    return {
+      issue,
+      bucket,
+      overdue: isOverdue(issue, bucket, today),
+      dueToday: isDueToday(issue, bucket, today),
+      area,
+      key: area ? areaProductKey(area.code, productName(issue.product)) : null
+    }
+  })
+}
+
+export interface TaskCount {
+  mine: number
+  overdue: number
+}
+
+// Hitungan per kartu server; hanya task "giliran saya" (yang perlu tindakan).
+export function countByKey(rows: TaskRow[]): Record<string, TaskCount> {
+  const out: Record<string, TaskCount> = {}
+  for (const r of rows) {
+    if (!r.key || r.bucket !== 'mine') continue
+    const c = (out[r.key] ??= { mine: 0, overdue: 0 })
+    c.mine++
+    if (r.overdue) c.overdue++
+  }
+  return out
+}
+
+export interface Unmapped {
+  projectId: number
+  name: string
+  count: number
+}
+
+// Proyek yang task aktifnya belum bisa dipetakan ke daerah mana pun (untuk dikoreksi manual).
+export function unmappedProjects(rows: TaskRow[]): Unmapped[] {
+  const map = new Map<number, Unmapped>()
+  for (const r of rows) {
+    if (r.area || r.bucket === 'done') continue
+    const u = map.get(r.issue.projectId) ?? { projectId: r.issue.projectId, name: r.issue.projectName, count: 0 }
+    u.count++
+    map.set(r.issue.projectId, u)
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+}
+
+// Urutan tampilan: jatuh tempo paling awal dulu (tanpa due date di akhir), lalu prioritas tinggi, lalu terbaru diubah.
+export function sortRows(rows: TaskRow[]): TaskRow[] {
+  return [...rows].sort((a, b) => {
+    const da = a.issue.dueDate ?? '9999-12-31'
+    const db = b.issue.dueDate ?? '9999-12-31'
+    if (da !== db) return da < db ? -1 : 1
+    if (a.issue.priority.id !== b.issue.priority.id) return b.issue.priority.id - a.issue.priority.id
+    return a.issue.updatedOn < b.issue.updatedOn ? 1 : -1
+  })
+}
+
+export const sumPoints = (rows: TaskRow[]): number => rows.reduce((n, r) => n + (Number(r.issue.points) || 0), 0)
+
+export type DateField = 'updatedOn' | 'dueDate' | 'deployDate' | 'createdOn'
+
+export const DATE_FIELDS: { id: DateField; label: string }[] = [
+  { id: 'updatedOn', label: 'Diperbarui' },
+  { id: 'dueDate', label: 'Jatuh tempo' },
+  { id: 'deployDate', label: 'Tanggal deploy' },
+  { id: 'createdOn', label: 'Dibuat' }
+]
+
+// Tanggal lokal (YYYY-MM-DD) dari bidang yang dipilih; null bila kosong.
+export function rowDate(issue: RmIssue, field: DateField): string | null {
+  const v = issue[field]
+  if (!v) return null
+  return field === 'updatedOn' || field === 'createdOn' ? localDate(new Date(v)) : v.slice(0, 10)
+}
+
+// Rentang inklusif; batas kosong = tanpa batas. Task tanpa tanggal pada bidang itu tidak lolos bila rentang aktif.
+export function inDateRange(issue: RmIssue, field: DateField, from: string, to: string): boolean {
+  if (!from && !to) return true
+  const d = rowDate(issue, field)
+  if (!d) return false
+  return (!from || d >= from) && (!to || d <= to)
+}
+
+// Task terjadwal deploy pada tanggal tertentu yang belum selesai.
+export function deploysOn(rows: TaskRow[], date: string): TaskRow[] {
+  return rows.filter((r) => r.issue.deployDate.slice(0, 10) === date && r.bucket !== 'done')
+}

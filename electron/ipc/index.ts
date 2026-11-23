@@ -1,6 +1,8 @@
 import { BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { writeFileSync } from 'node:fs'
-import type { HostProbe, Result, SettingsInput, SftpConnectReq, VaultPatch } from '../../shared/types'
+import type { HostProbe, RedmineSettings, RedmineSettingsInput, RedmineUpdate, Result, SettingsInput, SftpConnectReq, VaultPatch } from '../../shared/types'
+import * as RF from '../services/redmineFiles'
+import * as R from '../services/redmineService'
 import * as SF from '../services/sftpService'
 import * as T from '../services/terminalService'
 import * as V from '../services/vaultService'
@@ -33,7 +35,7 @@ function handle<A extends unknown[], T>(channel: string, fn: (e: IpcMainInvokeEv
   })
 }
 
-export function registerIpc(): void {
+export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void): void {
   V.startVaultTimers()
   SF.manager.startIdleTimer()
   handle('settings:get', () => getView())
@@ -81,6 +83,21 @@ export function registerIpc(): void {
   handle('sftp:upload', (e, sid: string, dir: string, paths?: string[]) => (V.touch(), SF.upload(win(e), sid, dir, paths)))
   handle('sftp:edit', async (_e, sid: string, path: string) => (V.touch(), await SF.manager.edit(sid, path), true as const))
   handle('sftp:events', (_e, sid: string) => SF.manager.events(sid))
+
+  // ---- Redmine ----
+  handle('redmine:settings:get', () => R.getView())
+  handle('redmine:settings:save', (_e, input: RedmineSettingsInput) => R.saveSettings(input, onRedmineApplied))
+  handle('redmine:settings:test', (_e, input: RedmineSettingsInput) => R.testConnection(input))
+  handle('redmine:state', () => R.getState())
+  handle('redmine:snapshot', () => R.loadSnapshot())
+  handle('redmine:refresh', () => R.refresh())
+  handle('redmine:issue', (_e, id: number) => R.issueDetail(Number(id)))
+  handle('redmine:attachment:preview', (_e, id: number) => RF.preview(Number(id)))
+  handle('redmine:attachment:open', async (_e, id: number) => (await RF.open(Number(id)), true as const))
+  handle('redmine:attachment:save', (e, id: number) => RF.save(BrowserWindow.fromWebContents(e.sender), Number(id)))
+  handle('redmine:meta', (_e, projectId: number) => R.issueMeta(Number(projectId)))
+  handle('redmine:update', (_e, id: number, change: RedmineUpdate) => R.updateIssue(Number(id), change))
+  handle('redmine:testNotify', () => (R.testNotify(), true as const))
 
   handle('terminal:open', (_e, req: SftpConnectReq) => (V.touch(), T.open(req)))
 

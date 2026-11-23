@@ -1,0 +1,236 @@
+import { ExternalLink, Pencil, Server } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { issueUrl } from '../../shared/redmine'
+import type { RmIssueDetail, RmIssueMeta, RmRelated } from '../../shared/types'
+import { fmtDay, keyFields } from '../lib/taskFields'
+import { useTaskRows } from '../lib/useTaskRows'
+import { useRm } from '../rmStore'
+import { useStore } from '../store'
+import { Attachments } from './Attachments'
+import { Linkify } from './Linkify'
+import { TaskEditForm } from './TaskEditForm'
+
+const fmtTime = (iso: string) =>
+  new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  }).format(new Date(iso))
+
+function RelatedList({ title, items, onOpen }: { title: string; items: RmRelated[]; onOpen: (id: number) => void }) {
+  if (items.length === 0) return null
+  return (
+    <>
+      <h4 className="rm-label">
+        {title} ({items.length})
+      </h4>
+      <ul className="rm-related">
+        {items.map((r) => (
+          <li key={`${r.relation}-${r.id}`}>
+            {r.relation && <span className="muted">{r.relation} </span>}
+            <button className="link" onClick={() => onOpen(r.id)} title="Buka task ini">
+              <span className={r.closed ? 'rm-closed' : undefined}>
+                {r.tracker ? `${r.tracker} ` : ''}#{r.id}
+              </span>
+              {r.subject ? `: ${r.subject}` : ''}
+            </button>
+            {r.projectName && <span className="muted small"> · {r.projectName}</span>}
+            <span className="rm-rel-meta">
+              {r.status && <span>{r.status}</span>}
+              {r.dueDate && <span>{fmtDay(r.dueDate)}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+export function TaskDetail({ id }: { id: number }) {
+  const baseUrl = useRm((s) => s.settings?.baseUrl ?? '')
+  const closeTask = useRm((s) => s.openTask)
+  const setFilter = useStore((s) => s.setFilter)
+  const setMode = useRm((s) => s.setMode)
+  const rows = useTaskRows()
+  const row = rows.find((r) => r.issue.id === id)
+
+  const [detail, setDetail] = useState<RmIssueDetail | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [meta, setMeta] = useState<RmIssueMeta | null>(null)
+
+  // Form dibuat ulang (state bersih) setiap selesai menyimpan, juga bila hanya catatan waktu yang berubah.
+  const [formVersion, setFormVersion] = useState(0)
+  // Form edit tertutup secara bawaan; dibuka saat tombol Edit ditekan.
+  const [editing, setEditing] = useState(false)
+  const apply = (d: RmIssueDetail) => setDetail(d)
+
+  useEffect(() => {
+    let alive = true
+    void window.api.redmine.issue(id).then((r) => {
+      if (!alive) return
+      if (r.ok) apply(r.data)
+      else setLoadError(r.message)
+    })
+    return () => {
+      alive = false
+    }
+  }, [id])
+
+  const issue = detail?.issue ?? row?.issue
+  // Saran isian custom field: nilai yang pernah muncul pada task Anda (dipakai bila daftar resmi tidak bisa dibaca).
+  const suggestions = useMemo(() => {
+    const m = new Map<string, Set<string>>()
+    for (const r of rows) {
+      for (const f of r.issue.fields) {
+        if (f.value === '' || f.value.length > 80) continue
+        const set = m.get(f.name) ?? new Set<string>()
+        set.add(f.value)
+        m.set(f.name, set)
+      }
+    }
+    // Field dengan terlalu banyak nilai berbeda (mis. teks bebas) tidak berguna sebagai saran.
+    return Object.fromEntries([...m].filter(([, v]) => v.size <= 40).map(([k, v]) => [k, [...v].sort()]))
+  }, [rows])
+
+  const projectId = row?.issue.projectId ?? detail?.issue.projectId
+  useEffect(() => {
+    if (projectId === undefined) return
+    let alive = true
+    void window.api.redmine.meta(projectId).then((r) => {
+      if (alive && r.ok) setMeta(r.data)
+    })
+    return () => {
+      alive = false
+    }
+  }, [projectId])
+
+  const toServer = () => {
+    if (!row?.area) return
+    setFilter({ query: row.area.code, product: 'ALL' })
+    setMode('servers')
+    closeTask(null)
+  }
+
+  const fieldsShown = keyFields(detail?.issue.fields ?? []).filter((f) => f.value !== '')
+
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label={`Task ${id}`} onClick={(e) => e.target === e.currentTarget && closeTask(null)}>
+      <div className="modal task-modal">
+        <header className="task-head">
+          <h2>
+            {issue?.tracker ?? 'Task'} #{id}
+          </h2>
+          <div className="task-head-actions">
+            {detail && !editing && (
+              <button onClick={() => setEditing(true)}>
+                <Pencil /> Edit
+              </button>
+            )}
+            {row?.area && (
+              <button onClick={toServer} title="Lihat server daerah ini">
+                <Server /> Server
+              </button>
+            )}
+            <button onClick={() => void useStore.getState().openLink(issueUrl(baseUrl, id))}>
+              <ExternalLink /> Buka di Redmine
+            </button>
+            <button onClick={() => closeTask(null)}>Tutup</button>
+          </div>
+        </header>
+
+        {loadError && <div className="notice err">{loadError}</div>}
+
+        {issue && (
+          <section className="rm-box">
+            <h3 className="rm-subject">{issue.subject}</h3>
+            <p className="muted small">
+              Ditambahkan oleh <b>{issue.author}</b> pada {fmtTime(issue.createdOn)} · diperbarui {fmtTime(issue.updatedOn)} · {issue.projectName}
+            </p>
+            <div className="rm-attrs">
+              <dl>
+                <dt>Status</dt>
+                <dd>
+                  <span className="badge badge-version">{issue.status.name}</span>
+                </dd>
+                <dt>Prioritas</dt>
+                <dd>{issue.priority.name}</dd>
+                <dt>Ditugaskan ke</dt>
+                <dd>{issue.assignedTo?.name ?? '-'}</dd>
+                <dt>Target version</dt>
+                <dd>{issue.version || '-'}</dd>
+              </dl>
+              <dl>
+                <dt>Start date</dt>
+                <dd>{fmtDay(issue.startDate) || '-'}</dd>
+                <dt>Due date</dt>
+                <dd>{fmtDay(issue.dueDate) || '-'}</dd>
+                <dt>% Done</dt>
+                <dd>
+                  <span className="rm-progress" role="progressbar" aria-valuenow={issue.doneRatio} aria-valuemin={0} aria-valuemax={100}>
+                    <span style={{ width: `${issue.doneRatio}%` }} />
+                  </span>{' '}
+                  <span className="muted small">{issue.doneRatio}%</span>
+                </dd>
+                <dt>Estimasi waktu</dt>
+                <dd>{issue.estimatedHours === null ? '-' : `${issue.estimatedHours.toFixed(2)} jam`}</dd>
+              </dl>
+            </div>
+            {fieldsShown.length > 0 && (
+              <dl className="rm-attrs rm-fields">
+                {fieldsShown.map((f) => (
+                  <div key={f.id}>
+                    <dt>{f.name}</dt>
+                    <dd>{/^d{4}-d{2}-d{2}$/.test(f.value) ? fmtDay(f.value) : f.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {issue.description && (
+              <>
+                <h4 className="rm-label">Deskripsi</h4>
+                <pre className="task-desc">
+                  <Linkify text={issue.description} />
+                </pre>
+              </>
+            )}
+            {detail && <RelatedList title="Subtasks" items={detail.subtasks ?? []} onOpen={closeTask} />}
+            {detail && <RelatedList title="Related issues" items={detail.related ?? []} onOpen={closeTask} />}
+          </section>
+        )}
+
+        {detail && <Attachments items={detail.attachments} />}
+
+        <section className="journals">
+          <h3>Riwayat</h3>
+          {!detail && !loadError && <p className="muted">Memuat…</p>}
+          {detail && detail.journals.filter((j) => j.notes || j.changes.length).length === 0 && <p className="muted">Belum ada riwayat.</p>}
+          {detail?.journals
+            .filter((j) => j.notes || j.changes.length)
+            .map((j) => (
+              <article key={j.id} className="journal">
+                <div className="muted small">
+                  <b>{j.user.name}</b> · {fmtTime(j.createdOn)}
+                </div>
+                {j.changes.length > 0 && <div className="small">{j.changes.join(' · ')}</div>}
+                {j.notes && (
+                  <pre>
+                    <Linkify text={j.notes} />
+                  </pre>
+                )}
+              </article>
+            ))}
+        </section>
+
+        {detail && editing && (
+          <TaskEditForm
+            key={formVersion}
+            detail={detail}
+            meta={meta}
+            suggestions={suggestions}
+            onSaved={(d) => (apply(d), setFormVersion((v) => v + 1), setEditing(false))}
+            onClose={() => setEditing(false)}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
