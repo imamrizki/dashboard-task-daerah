@@ -2,19 +2,26 @@ import { RefreshCw, Settings, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Bucket } from '../../shared/redmine'
 import { productName, statusRank } from '../../shared/redmine'
-import { DATE_FIELDS, deploysOn, inDateRange, sortRows, sumPoints, type DateField, type TaskRow } from '../lib/tasks'
+import { deploysOn, inDateRange, sortRows, sumPoints, type TaskRow } from '../lib/tasks'
 import { useTaskRows, useToday } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
 
 const BUCKETS: { id: Bucket; label: string; hint: string }[] = [
+  { id: 'queue', label: 'Antrean tim', hint: 'Ditugaskan ke grup Anda, belum diambil' },
   { id: 'mine', label: 'Tugas Saya', hint: 'New, In Progress, Feedback, Failed, Test-Passed, Pending: perlu tindakan Anda' },
   { id: 'waiting', label: 'Menunggu', hint: 'Ready to test, Testing, FAT, Resolved: bola di pihak lain' },
-  { id: 'queue', label: 'Antrean tim', hint: 'Ditugaskan ke grup Anda, belum diambil' },
   { id: 'done', label: 'Selesai', hint: 'Deployed, Closed, Rejected' }
 ]
 
 const fmtDate = (iso: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 const fmtDue = (d: string | null) => (d ? d.split('-').reverse().join('/') : '-')
+const hasDeploy = (r: TaskRow) => r.issue.deployDate.trim() !== ''
+// Jam deploy: "16:00" dipotong dari "16:00:00"; teks lain (mis. "Bebas") ditampilkan apa adanya.
+const fmtTime = (t: string) => (/^d{1,2}:d{2}/.test(t) ? t.slice(0, 5) : t.trim())
+const deployKey = (r: TaskRow) => `${r.issue.deployDate} ${/^d{1,2}:d{2}/.test(r.issue.deployTime) ? r.issue.deployTime.padStart(5, '0') : '99:99'}`
+
+// Warna badge tracker: Bug Fix merah, Support kuning, lainnya (Enhancement dst.) hijau.
+const trackerClass = (t: string) => (/bug/i.test(t) ? 'badge-bad' : /support/i.test(t) ? 'badge-warn' : 'badge-ok')
 
 function Kpi({ title, value, sub, color }: { title: string; value: number | string; sub: string; color: string }) {
   return (
@@ -33,31 +40,32 @@ export function TasksView() {
   const today = useToday()
 
   // Rentang tanggal: bawaan hari ini; kosongkan kedua kolom (atau tombol "Semua tanggal") untuk menampilkan semua.
-  const [dateField, setDateField] = useState<DateField>('updatedOn')
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(today)
-  const rows = useMemo(() => allRows.filter((r) => inDateRange(r.issue, dateField, from, to)), [allRows, dateField, from, to])
-
-  const bucketize = (list: TaskRow[]) => {
-    const m: Record<Bucket, TaskRow[]> = { mine: [], waiting: [], queue: [], done: [] }
-    for (const r of list) m[r.bucket].push(r)
-    return m
-  }
-  const byBucket = useMemo(() => bucketize(rows), [rows])
-  // Kartu ringkasan selalu menghitung semua task, tidak terpengaruh rentang tanggal.
-  const allByBucket = useMemo(() => bucketize(allRows), [allRows])
-
-  const [statusFilter, setStatusFilter] = useState<string | null>(null)
-
-  const inBucket = useMemo(() => {
+  // Satu daftar terfilter (rentang tanggal + daerah + pencarian): dipakai kartu ringkasan, jumlah di tab, dan tabel.
+  const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return byBucket[bucket].filter((r) => {
+    return allRows.filter((r) => {
+      if (!inDateRange(r.issue, 'startDate', from, to)) return false
       if (areaKey && r.key !== areaKey) return false
       if (!q) return true
       const i = r.issue
       return `${i.id} ${i.subject} ${i.projectName} ${i.status.name} ${i.product} ${i.tracker}`.toLowerCase().includes(q)
     })
-  }, [byBucket, bucket, query, areaKey])
+  }, [allRows, from, to, areaKey, query])
+
+  const byBucket = useMemo(() => {
+    const m: Record<Bucket, TaskRow[]> = { mine: [], waiting: [], queue: [], done: [] }
+    for (const r of filtered) m[r.bucket].push(r)
+    return m
+  }, [filtered])
+
+  const [statusFilter, setStatusFilter] = useState<string | null>(null)
+  // Hanya di tab Tugas Saya: task yang Tanggal Deploy-nya terisi.
+  const [deployOnly, setDeployOnly] = useState(false)
+  const deployMode = deployOnly && bucket === 'mine'
+
+  const inBucket = useMemo(() => (deployMode ? byBucket[bucket].filter(hasDeploy) : byBucket[bucket]), [byBucket, bucket, deployMode])
 
   // Status yang ada di kelompok ini, urut sesuai alur kerja (New → ... → Closed), lengkap dengan jumlahnya.
   const statuses = useMemo(() => {
@@ -72,7 +80,9 @@ export function TasksView() {
     return statuses
       .filter(([n]) => !active || n === active)
       .map(([name, count]) => ({ name, count, rows: sortRows(inBucket.filter((r) => r.issue.status.name === name)) }))
-  }, [inBucket, statuses, statusFilter])
+      .map((g) => (deployMode ? { ...g, rows: [...g.rows].sort((a, b) => deployKey(a).localeCompare(deployKey(b))) } : g))
+  }, [inBucket, statuses, statusFilter, deployMode])
+  const deployCount = byBucket.mine.filter(hasDeploy).length
   const shownCount = groups.reduce((n, g) => n + g.count, 0)
 
   if (!settings) return <div className="center">Memuat…</div>
@@ -91,8 +101,8 @@ export function TasksView() {
     )
   }
 
-  const mine = allByBucket.mine
-  const deploys = deploysOn(allRows, today)
+  const mine = byBucket.mine
+  const deploys = deploysOn(filtered, today)
   const nextDeploy = deploys.map((r) => r.issue.deployTime).filter((t) => /^\d{1,2}:\d{2}/.test(t)).sort()[0]
   const overdue = mine.filter((r) => r.overdue).length
   const dueToday = mine.filter((r) => r.dueToday).length
@@ -105,6 +115,31 @@ export function TasksView() {
           {snapshot && ' Menampilkan data tersimpan terakhir.'}
         </div>
       )}
+
+      <section className="toolbar task-filters">
+        <input className="search" type="search" placeholder="Cari nomor, subject, proyek, status…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Cari task" />
+        <div className="segmented" role="tablist" aria-label="Kelompok task">
+          {BUCKETS.map((b) => (
+            <button key={b.id} role="tab" aria-selected={bucket === b.id} className={bucket === b.id ? 'active' : ''} title={b.hint} onClick={() => setBucket(b.id)}>
+              {b.label} ({byBucket[b.id].length})
+            </button>
+          ))}
+        </div>
+        <div className="date-range" role="group" aria-label="Rentang Start date" title="Filter menurut Start date task">
+          <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label="Start date dari" />
+          <span className="muted">–</span>
+          <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="Start date sampai" />
+          {from === today && to === today ? (
+            <button onClick={() => (setFrom(''), setTo(''))}>Semua tanggal</button>
+          ) : (
+            <button onClick={() => (setFrom(today), setTo(today))}>Hari ini</button>
+          )}
+        </div>
+        <button onClick={() => void refresh()} disabled={refreshing || state.polling}>
+          <RefreshCw className={refreshing || state.polling ? 'spin' : ''} /> Segarkan
+        </button>
+        <span className="muted small">{snapshot ? `Diperbarui ${fmtDate(snapshot.syncedAt)} · ${snapshot.me.name}` : 'Belum pernah sinkron'}</span>
+      </section>
 
       <section className="kpi-grid">
         <Kpi title="Tugas Saya" value={mine.length} sub="Perlu tindakan Anda" color="var(--accent-blue)" />
@@ -119,37 +154,6 @@ export function TasksView() {
         <Kpi title="Poin aktif" value={sumPoints(mine)} sub="Total Poin task giliran saya" color="var(--accent-green)" />
       </section>
 
-      <section className="toolbar">
-        <input className="search" type="search" placeholder="Cari nomor, subject, proyek, status…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Cari task" />
-        <div className="segmented" role="tablist" aria-label="Kelompok task">
-          {BUCKETS.map((b) => (
-            <button key={b.id} role="tab" aria-selected={bucket === b.id} className={bucket === b.id ? 'active' : ''} title={b.hint} onClick={() => setBucket(b.id)}>
-              {b.label} ({byBucket[b.id].length})
-            </button>
-          ))}
-        </div>
-        <div className="date-range" role="group" aria-label="Rentang tanggal">
-          <select value={dateField} onChange={(e) => setDateField(e.target.value as DateField)} aria-label="Bidang tanggal">
-            {DATE_FIELDS.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-          <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label="Dari tanggal" />
-          <span className="muted">–</span>
-          <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="Sampai tanggal" />
-          {from === today && to === today ? (
-            <button onClick={() => (setFrom(''), setTo(''))}>Semua tanggal</button>
-          ) : (
-            <button onClick={() => (setFrom(today), setTo(today))}>Hari ini</button>
-          )}
-        </div>
-        <button onClick={() => void refresh()} disabled={refreshing || state.polling}>
-          <RefreshCw className={refreshing || state.polling ? 'spin' : ''} /> Segarkan
-        </button>
-        <span className="muted small">{snapshot ? `Diperbarui ${fmtDate(snapshot.syncedAt)} · ${snapshot.me.name}` : 'Belum pernah sinkron'}</span>
-      </section>
 
       {areaKey && (
         <div className="chips">
@@ -162,11 +166,21 @@ export function TasksView() {
         </div>
       )}
 
-      {statuses.length > 0 && (
+      {(statuses.length > 0 || deployMode) && (
         <div className="status-chips" role="group" aria-label="Filter status">
           <button className={`chip-btn ${statusFilter === null ? 'active' : ''}`} onClick={() => setStatusFilter(null)}>
             Semua ({inBucket.length})
           </button>
+          {bucket === 'mine' && (
+            <button
+              className={`chip-btn ${deployOnly ? 'active' : ''}`}
+              aria-pressed={deployOnly}
+              title="Task dengan Tanggal Deploy terisi, diurutkan menurut tanggal dan jam deploy"
+              onClick={() => setDeployOnly(!deployOnly)}
+            >
+              Jadwal Deploy ({deployCount})
+            </button>
+          )}
           {statuses.map(([name, count]) => (
             <button key={name} className={`chip-btn ${statusFilter === name ? 'active' : ''}`} onClick={() => setStatusFilter(statusFilter === name ? null : name)}>
               {name} ({count})
@@ -186,11 +200,13 @@ export function TasksView() {
               <tr>
                 <th>#</th>
                 <th>Proyek</th>
+                <th>Tracker</th>
                 <th>Subject</th>
                 <th>Produk</th>
                 <th>Status</th>
                 <th>Prioritas</th>
                 <th>Due</th>
+                {deployMode && <th>Deploy</th>}
                 <th>%</th>
                 <th>Poin</th>
               </tr>
@@ -198,7 +214,7 @@ export function TasksView() {
             {groups.map((g) => (
             <tbody key={g.name}>
               <tr className="group-row">
-                <td colSpan={9}>
+                <td colSpan={deployMode ? 11 : 10}>
                   <span className="badge badge-version">{g.name}</span> <span className="muted small">{g.count} task</span>
                 </td>
               </tr>
@@ -211,6 +227,9 @@ export function TasksView() {
                       {i.projectName}
                       {!r.area && <span className="badge badge-warn" title="Belum terpetakan ke daerah">?</span>}
                     </td>
+                    <td className="nowrap">
+                      <span className={`badge ${trackerClass(i.tracker)}`}>{i.tracker || '-'}</span>
+                    </td>
                     <td className="subject" title={i.subject}>{i.subject}</td>
                     <td>{productName(i.product) || '-'}</td>
                     <td>
@@ -220,6 +239,11 @@ export function TasksView() {
                       <span className={`badge ${/^(urgent|immediate)$/i.test(i.priority.name) ? 'badge-bad' : 'badge-colo'}`}>{i.priority.name}</span>
                     </td>
                     <td className={r.overdue ? 'due-over' : r.dueToday ? 'due-today' : ''}>{fmtDue(i.dueDate)}</td>
+                    {deployMode && (
+                      <td className="mono" title="Tanggal dan jam deploy">
+                        {fmtDue(i.deployDate)} {fmtTime(i.deployTime)}
+                      </td>
+                    )}
                     <td>{i.doneRatio}</td>
                     <td>{i.points || '-'}</td>
                   </tr>

@@ -1,4 +1,4 @@
-import { areaProductKey, bucketOf, buildAreaIndex, isDueToday, localDate, isOverdue, matchArea, productName, type Bucket, type MatchHow } from '../../shared/redmine'
+import { areaProductKey, bucketOf, buildAreaIndex, isDueToday, isOverdue, matchArea, productName, type Bucket, type MatchHow } from '../../shared/redmine'
 import type { RedmineSettings, RmIssue, ServerItem } from '../../shared/types'
 
 export interface TaskRow {
@@ -75,20 +75,13 @@ export function sortRows(rows: TaskRow[]): TaskRow[] {
 
 export const sumPoints = (rows: TaskRow[]): number => rows.reduce((n, r) => n + (Number(r.issue.points) || 0), 0)
 
-export type DateField = 'updatedOn' | 'dueDate' | 'deployDate' | 'createdOn'
+// Filter tanggal task mengacu ke Start date.
+export type DateField = 'startDate'
 
-export const DATE_FIELDS: { id: DateField; label: string }[] = [
-  { id: 'updatedOn', label: 'Diperbarui' },
-  { id: 'dueDate', label: 'Jatuh tempo' },
-  { id: 'deployDate', label: 'Tanggal deploy' },
-  { id: 'createdOn', label: 'Dibuat' }
-]
-
-// Tanggal lokal (YYYY-MM-DD) dari bidang yang dipilih; null bila kosong.
+// Tanggal (YYYY-MM-DD) dari bidang yang dipilih; null bila kosong.
 export function rowDate(issue: RmIssue, field: DateField): string | null {
   const v = issue[field]
-  if (!v) return null
-  return field === 'updatedOn' || field === 'createdOn' ? localDate(new Date(v)) : v.slice(0, 10)
+  return v ? v.slice(0, 10) : null
 }
 
 // Rentang inklusif; batas kosong = tanpa batas. Task tanpa tanggal pada bidang itu tidak lolos bila rentang aktif.

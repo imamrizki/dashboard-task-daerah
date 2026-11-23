@@ -315,7 +315,11 @@ async function detail(id: number): Promise<RmIssueDetail> {
   const { cfg } = activeConfig()
   const who = await ensureMe(cfg)
   const st = await ensureStatuses(cfg)
-  return C.getIssue(cfg, electronFetch, id, who.id, st)
+  const d = await C.getIssue(cfg, electronFetch, id, who.id, st)
+  // Redmine lama (< 5.0) tidak mengenal include=allowed_statuses: daftar kosong atau hanya status sekarang.
+  // Sebagai gantinya tampilkan semua status; Redmine tetap menolak perpindahan yang tidak diizinkan workflow saat disimpan.
+  if (!d.allowedStatuses.some((s) => s.id !== d.issue.status.id) && st.length > 0) return { ...d, allowedStatuses: st, statusesFallback: true }
+  return d
 }
 
 export const issueDetail = detail

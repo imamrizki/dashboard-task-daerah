@@ -12,7 +12,8 @@ import {
   SquarePen,
   TextCursorInput,
   Trash2,
-  Upload
+  Upload,
+  UserCog
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
 import type { ErrorCode, SftpEntry, SftpSession } from '../../shared/types'
@@ -187,6 +188,28 @@ export function FileManager({ target }: { target: FmTarget }) {
     await reload()
   }
 
+  // Format "owner:grup"; salah satu boleh dikosongkan (mis. ":www-data" hanya mengubah grup). Nama dikenali dari daftar; selain itu pakai angka (uid/gid).
+  const chown = async () => {
+    if (selected.length === 0) return
+    const first = selected[0]
+    const text = (
+      await askText(`Owner:grup untuk ${selected.length === 1 ? `"${first.name}"` : `${selected.length} item`} (mis. www-data:www-data)`, `${first.owner}:${first.group}`, 'Terapkan')
+    )?.trim()
+    if (!text) return
+    const [o = '', g = '', ...rest] = text.split(':')
+    if (rest.length > 0) return void showToast('Format: owner:grup')
+    let ok = true
+    for (const en of selected) {
+      // Bagian yang sama dengan nilai sekarang tidak dikirim, agar tidak memicu penolakan yang tidak perlu.
+      const owner = o.trim() === en.owner ? '' : o.trim()
+      const group = g.trim() === en.group ? '' : g.trim()
+      if (owner === '' && group === '') continue
+      ok = (await run('Mengubah owner…', () => window.api.sftp.chown(sid, joinPath(dir, en.name), owner, group))) && ok
+    }
+    if (ok) showToast('Owner diubah')
+    await reload()
+  }
+
   const remove = async () => {
     if (selected.length === 0) return
     const names = selected.map((e) => e.name)
@@ -356,6 +379,9 @@ export function FileManager({ target }: { target: FmTarget }) {
               <button onClick={() => void chmod()} disabled={selected.length === 0}>
                 <Shield /> chmod
               </button>
+              <button onClick={() => void chown()} disabled={selected.length === 0} title="Ubah owner dan grup (biasanya butuh hak root)">
+                <UserCog /> Owner
+              </button>
               <button onClick={() => void remove()} disabled={selected.length === 0}>
                 <Trash2 /> Hapus
               </button>
@@ -377,6 +403,7 @@ export function FileManager({ target }: { target: FmTarget }) {
                     <th>Ukuran</th>
                     <th>Diubah</th>
                     <th>Izin</th>
+                    <th>Owner</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -390,11 +417,14 @@ export function FileManager({ target }: { target: FmTarget }) {
                       <td className="muted">{en.dir ? '' : fmtSize(en.size)}</td>
                       <td className="muted">{fmtDate(en.mtime)}</td>
                       <td className="mono muted">{en.mode}</td>
+                      <td className="muted" title={`uid ${en.uid} · gid ${en.gid}`}>
+                        {en.owner}:{en.group}
+                      </td>
                     </tr>
                   ))}
                   {entries.length === 0 && (
                     <tr>
-                      <td colSpan={4} className="muted center-cell">
+                      <td colSpan={5} className="muted center-cell">
                         Folder kosong. Seret berkas ke sini untuk mengunggah.
                       </td>
                     </tr>

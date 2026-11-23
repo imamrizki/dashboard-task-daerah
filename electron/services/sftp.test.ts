@@ -100,6 +100,25 @@ describe('operasi berkas', () => {
     expect(await codeOf(mgr.chmod(sid, '/home/tim/baru/ganti.txt', 'rwx'))).toBe('INVALID')
   })
 
+  it('listing memuat pemilik/grup dan chown menerima nama yang dikenal atau angka', async () => {
+    const { sid } = await open()
+    srv.put('/home/tim/o.txt', 'x')
+    srv.setOwner('/home/tim/o.txt', 33, 33)
+    srv.put('/home/tim/p.txt', 'x')
+    const l = await mgr.list(sid, '/home/tim')
+    const o = l.entries.find((e) => e.name === 'o.txt')!
+    expect(o).toMatchObject({ uid: 33, gid: 33, owner: 'www-data', group: 'www-data' })
+    expect(l.entries.find((e) => e.name === 'p.txt')).toMatchObject({ owner: 'tim', group: 'tim' })
+
+    await mgr.chown(sid, '/home/tim/p.txt', 'www-data', '')
+    expect(srv.owner('/home/tim/p.txt')).toEqual([33, 1000])
+    await mgr.chown(sid, '/home/tim/p.txt', '', '0')
+    expect(srv.owner('/home/tim/p.txt')).toEqual([33, 0])
+    expect(await codeOf(mgr.chown(sid, '/home/tim/p.txt', 'orang-asing', ''))).toBe('INVALID')
+    expect(await codeOf(mgr.chown(sid, '/home/tim/p.txt', '', ''))).toBe('INVALID')
+    expect(await codeOf(mgr.chown(sid, '/home/tim/p.txt', 'a;b', ''))).toBe('INVALID')
+  })
+
   it('hapus rekursif; tautan dihapus sebagai tautan; root ditolak', async () => {
     srv.put('/home/tim/proj/a/b/c.txt', 'x')
     srv.put('/home/tim/proj/d.txt', 'x')

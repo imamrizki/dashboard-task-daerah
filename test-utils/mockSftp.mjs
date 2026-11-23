@@ -51,12 +51,14 @@ export async function startMockSftp({ user = 'tim', pass = 'pw-benar', home = '/
   }
   const attrsOf = (n) => ({
     mode: (n.type === 'dir' ? DIR : n.type === 'link' ? LINK : FILE) | n.mode,
-    uid: 1000,
-    gid: 1000,
+    uid: n.uid ?? 1000,
+    gid: n.gid ?? 1000,
     size: n.type === 'file' ? n.data.length : 4096,
     atime: n.mtime,
     mtime: n.mtime
   })
+  const NAMES = { 0: 'root', 33: 'www-data', 1000: 'tim' }
+  const longOf = (n, name) => `${n.type === 'dir' ? 'd' : '-'}rw-r--r--    1 ${NAMES[n.uid ?? 1000] ?? n.uid} ${NAMES[n.gid ?? 1000] ?? n.gid} 4096 Jan  1 00:00 ${name}`
   const norm = (p) => posix.resolve(home, p)
   // Simulasi izin: /root tidak boleh ditulis.
   const denied = (p) => p === '/root' || p.startsWith('/root/')
@@ -123,7 +125,7 @@ export async function startMockSftp({ user = 'tim', pass = 'pw-benar', home = '/
             const hd = handles.get(key(h))
             if (!hd || hd.done) return st(id, S.EOF)
             hd.done = true
-            const list = children(hd.path).map((c) => ({ filename: posix.basename(c), longname: posix.basename(c), attrs: attrsOf(nodes.get(c)) }))
+            const list = children(hd.path).map((c) => ({ filename: posix.basename(c), longname: longOf(nodes.get(c), posix.basename(c)), attrs: attrsOf(nodes.get(c)) }))
             list.length ? sftp.name(id, list) : st(id, S.EOF)
           })
           sftp.on('OPEN', (id, filename, flags) => {
@@ -208,6 +210,8 @@ export async function startMockSftp({ user = 'tim', pass = 'pw-benar', home = '/
             const n = nodes.get(norm(p))
             if (!n) return st(id, S.NO_SUCH_FILE)
             if (attrs.mode !== undefined) n.mode = attrs.mode & 0o7777
+            if (attrs.uid !== undefined) n.uid = attrs.uid
+            if (attrs.gid !== undefined) n.gid = attrs.gid
             st(id, S.OK)
           })
         })
@@ -226,6 +230,8 @@ export async function startMockSftp({ user = 'tim', pass = 'pw-benar', home = '/
     link,
     read: (p) => nodes.get(p)?.data?.toString(),
     mode: (p) => nodes.get(p)?.mode,
+    owner: (p) => [nodes.get(p)?.uid ?? 1000, nodes.get(p)?.gid ?? 1000],
+    setOwner: (p, uid, gid) => Object.assign(nodes.get(p), { uid, gid }),
     exists: (p) => nodes.has(p),
     close: () => new Promise((r) => server.close(() => r()))
   }

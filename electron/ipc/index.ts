@@ -78,6 +78,7 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void): voi
   handle('sftp:touch', async (_e, sid: string, path: string) => (V.touch(), await SF.manager.touch(sid, path), true as const))
   handle('sftp:rename', async (_e, sid: string, a: string, b: string) => (V.touch(), await SF.manager.rename(sid, a, b), true as const))
   handle('sftp:remove', async (_e, sid: string, paths: string[]) => (V.touch(), await SF.manager.remove(sid, paths), true as const))
+  handle('sftp:chown', async (_e, sid: string, path: string, owner: string, group: string) => (V.touch(), await SF.manager.chown(sid, path, owner, group), true as const))
   handle('sftp:chmod', async (_e, sid: string, path: string, mode: string) => (V.touch(), await SF.manager.chmod(sid, path, mode), true as const))
   handle('sftp:download', (e, sid: string, remote: string) => (V.touch(), SF.download(win(e), sid, remote)))
   handle('sftp:upload', (e, sid: string, dir: string, paths?: string[]) => (V.touch(), SF.upload(win(e), sid, dir, paths)))

@@ -113,124 +113,130 @@ export function TaskDetail({ id }: { id: number }) {
   const fieldsShown = keyFields(detail?.issue.fields ?? []).filter((f) => f.value !== '')
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label={`Task ${id}`} onClick={(e) => e.target === e.currentTarget && closeTask(null)}>
-      <div className="modal task-modal">
-        <header className="task-head">
-          <h2>
-            {issue?.tracker ?? 'Task'} #{id}
-          </h2>
-          <div className="task-head-actions">
-            {detail && !editing && (
-              <button onClick={() => setEditing(true)}>
-                <Pencil /> Edit
+    <>
+      <div className="overlay" role="dialog" aria-modal="true" aria-label={`Task ${id}`} onClick={(e) => e.target === e.currentTarget && closeTask(null)}>
+        <div className="modal task-modal">
+          <header className="task-head">
+            <h2>
+              {issue?.tracker ?? 'Task'} #{id}
+            </h2>
+            <div className="task-head-actions">
+              {detail && !editing && (
+                <button onClick={() => setEditing(true)}>
+                  <Pencil /> Edit
+                </button>
+              )}
+              {row?.area && (
+                <button onClick={toServer} title="Lihat server daerah ini">
+                  <Server /> Server
+                </button>
+              )}
+              <button onClick={() => void useStore.getState().openLink(issueUrl(baseUrl, id))}>
+                <ExternalLink /> Buka di Redmine
               </button>
-            )}
-            {row?.area && (
-              <button onClick={toServer} title="Lihat server daerah ini">
-                <Server /> Server
-              </button>
-            )}
-            <button onClick={() => void useStore.getState().openLink(issueUrl(baseUrl, id))}>
-              <ExternalLink /> Buka di Redmine
-            </button>
-            <button onClick={() => closeTask(null)}>Tutup</button>
-          </div>
-        </header>
-
-        {loadError && <div className="notice err">{loadError}</div>}
-
-        {issue && (
-          <section className="rm-box">
-            <h3 className="rm-subject">{issue.subject}</h3>
-            <p className="muted small">
-              Ditambahkan oleh <b>{issue.author}</b> pada {fmtTime(issue.createdOn)} · diperbarui {fmtTime(issue.updatedOn)} · {issue.projectName}
-            </p>
-            <div className="rm-attrs">
-              <dl>
-                <dt>Status</dt>
-                <dd>
-                  <span className="badge badge-version">{issue.status.name}</span>
-                </dd>
-                <dt>Prioritas</dt>
-                <dd>{issue.priority.name}</dd>
-                <dt>Ditugaskan ke</dt>
-                <dd>{issue.assignedTo?.name ?? '-'}</dd>
-                <dt>Target version</dt>
-                <dd>{issue.version || '-'}</dd>
-              </dl>
-              <dl>
-                <dt>Start date</dt>
-                <dd>{fmtDay(issue.startDate) || '-'}</dd>
-                <dt>Due date</dt>
-                <dd>{fmtDay(issue.dueDate) || '-'}</dd>
-                <dt>% Done</dt>
-                <dd>
-                  <span className="rm-progress" role="progressbar" aria-valuenow={issue.doneRatio} aria-valuemin={0} aria-valuemax={100}>
-                    <span style={{ width: `${issue.doneRatio}%` }} />
-                  </span>{' '}
-                  <span className="muted small">{issue.doneRatio}%</span>
-                </dd>
-                <dt>Estimasi waktu</dt>
-                <dd>{issue.estimatedHours === null ? '-' : `${issue.estimatedHours.toFixed(2)} jam`}</dd>
-              </dl>
+              <button onClick={() => closeTask(null)}>Tutup</button>
             </div>
-            {fieldsShown.length > 0 && (
-              <dl className="rm-attrs rm-fields">
-                {fieldsShown.map((f) => (
-                  <div key={f.id}>
-                    <dt>{f.name}</dt>
-                    <dd>{/^d{4}-d{2}-d{2}$/.test(f.value) ? fmtDay(f.value) : f.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {issue.description && (
-              <>
-                <h4 className="rm-label">Deskripsi</h4>
-                <pre className="task-desc">
-                  <Linkify text={issue.description} />
-                </pre>
-              </>
-            )}
-            {detail && <RelatedList title="Subtasks" items={detail.subtasks ?? []} onOpen={closeTask} />}
-            {detail && <RelatedList title="Related issues" items={detail.related ?? []} onOpen={closeTask} />}
-          </section>
-        )}
+          </header>
 
-        {detail && <Attachments items={detail.attachments} />}
+          {loadError && <div className="notice err">{loadError}</div>}
 
-        <section className="journals">
-          <h3>Riwayat</h3>
-          {!detail && !loadError && <p className="muted">Memuat…</p>}
-          {detail && detail.journals.filter((j) => j.notes || j.changes.length).length === 0 && <p className="muted">Belum ada riwayat.</p>}
-          {detail?.journals
-            .filter((j) => j.notes || j.changes.length)
-            .map((j) => (
-              <article key={j.id} className="journal">
-                <div className="muted small">
-                  <b>{j.user.name}</b> · {fmtTime(j.createdOn)}
-                </div>
-                {j.changes.length > 0 && <div className="small">{j.changes.join(' · ')}</div>}
-                {j.notes && (
-                  <pre>
-                    <Linkify text={j.notes} />
+          {issue && (
+            <section className="rm-box">
+              <h3 className="rm-subject">{issue.subject}</h3>
+              <p className="muted small">
+                Ditambahkan oleh <b>{issue.author}</b> pada {fmtTime(issue.createdOn)} · diperbarui {fmtTime(issue.updatedOn)} · {issue.projectName}
+              </p>
+              <div className="rm-attrs">
+                <dl>
+                  <dt>Status</dt>
+                  <dd>
+                    <span className="badge badge-version">{issue.status.name}</span>
+                  </dd>
+                  <dt>Prioritas</dt>
+                  <dd>{issue.priority.name}</dd>
+                  <dt>Ditugaskan ke</dt>
+                  <dd>{issue.assignedTo?.name ?? '-'}</dd>
+                  <dt>Target version</dt>
+                  <dd>{issue.version || '-'}</dd>
+                </dl>
+                <dl>
+                  <dt>Start date</dt>
+                  <dd>{fmtDay(issue.startDate) || '-'}</dd>
+                  <dt>Due date</dt>
+                  <dd>{fmtDay(issue.dueDate) || '-'}</dd>
+                  <dt>% Done</dt>
+                  <dd>
+                    <span className="rm-progress" role="progressbar" aria-valuenow={issue.doneRatio} aria-valuemin={0} aria-valuemax={100}>
+                      <span style={{ width: `${issue.doneRatio}%` }} />
+                    </span>{' '}
+                    <span className="muted small">{issue.doneRatio}%</span>
+                  </dd>
+                  <dt>Estimasi waktu</dt>
+                  <dd>{issue.estimatedHours === null ? '-' : `${issue.estimatedHours.toFixed(2)} jam`}</dd>
+                </dl>
+              </div>
+              {fieldsShown.length > 0 && (
+                <dl className="rm-attrs rm-fields">
+                  {fieldsShown.map((f) => (
+                    <div key={f.id}>
+                      <dt>{f.name}</dt>
+                      <dd>{/^d{4}-d{2}-d{2}$/.test(f.value) ? fmtDay(f.value) : f.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {issue.description && (
+                <>
+                  <h4 className="rm-label">Deskripsi</h4>
+                  <pre className="task-desc">
+                    <Linkify text={issue.description} />
                   </pre>
-                )}
-              </article>
-            ))}
-        </section>
+                </>
+              )}
+              {detail && <RelatedList title="Subtasks" items={detail.subtasks ?? []} onOpen={closeTask} />}
+              {detail && <RelatedList title="Related issues" items={detail.related ?? []} onOpen={closeTask} />}
+            </section>
+          )}
 
-        {detail && editing && (
-          <TaskEditForm
-            key={formVersion}
-            detail={detail}
-            meta={meta}
-            suggestions={suggestions}
-            onSaved={(d) => (apply(d), setFormVersion((v) => v + 1), setEditing(false))}
-            onClose={() => setEditing(false)}
-          />
-        )}
+          {detail && <Attachments items={detail.attachments} />}
+
+          <section className="journals">
+            <h3>Riwayat</h3>
+            {!detail && !loadError && <p className="muted">Memuat…</p>}
+            {detail && detail.journals.filter((j) => j.notes || j.changes.length).length === 0 && <p className="muted">Belum ada riwayat.</p>}
+            {detail?.journals
+              .filter((j) => j.notes || j.changes.length)
+              .map((j) => (
+                <article key={j.id} className="journal">
+                  <div className="muted small">
+                    <b>{j.user.name}</b> · {fmtTime(j.createdOn)}
+                  </div>
+                  {j.changes.length > 0 && <div className="small">{j.changes.join(' · ')}</div>}
+                  {j.notes && (
+                    <pre>
+                      <Linkify text={j.notes} />
+                    </pre>
+                  )}
+                </article>
+              ))}
+          </section>
+        </div>
       </div>
-    </div>
+      {detail && editing && (
+        // Form edit di modal tersendiri agar tidak perlu scroll; tidak menutup saat klik di luar supaya isian tidak hilang.
+        <div className="overlay top" role="dialog" aria-modal="true" aria-label={`Edit task ${id}`}>
+          <div className="modal task-edit-modal">
+            <TaskEditForm
+              key={formVersion}
+              detail={detail}
+              meta={meta}
+              suggestions={suggestions}
+              onSaved={(d) => (apply(d), setFormVersion((v) => v + 1), setEditing(false))}
+              onClose={() => setEditing(false)}
+            />
+          </div>
+        </div>
+      )}
+    </>
   )
 }

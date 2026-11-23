@@ -76,6 +76,8 @@ export interface Api {
     rename(sid: string, from: string, to: string): Promise<Result<true>>
     remove(sid: string, paths: string[]): Promise<Result<true>>
     chmod(sid: string, path: string, mode: string): Promise<Result<true>>
+    // owner/group: nama atau angka; string kosong = tidak diubah.
+    chown(sid: string, path: string, owner: string, group: string): Promise<Result<true>>
     // Dialog simpan native.
     download(sid: string, remotePath: string): Promise<Result<{ saved: boolean; path?: string }>>
     // localPaths dihilangkan -> dialog pilih file native; diisi -> dari drag & drop.

@@ -43,6 +43,7 @@ const api: Api = {
     rename: (sid, from, to) => invoke('sftp:rename', sid, from, to),
     remove: (sid, paths) => invoke('sftp:remove', sid, paths),
     chmod: (sid, path, mode) => invoke('sftp:chmod', sid, path, mode),
+    chown: (sid, path, owner, group) => invoke('sftp:chown', sid, path, owner, group),
     download: (sid, remote) => invoke('sftp:download', sid, remote),
     upload: (sid, dir, paths) => invoke('sftp:upload', sid, dir, paths),
     edit: (sid, path) => invoke('sftp:edit', sid, path),

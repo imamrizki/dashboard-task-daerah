@@ -33,6 +33,9 @@ interface Session {
   last: number
   edits: Map<string, EditState>
   events: SftpEvent[]
+  // Nama -> id yang pernah terlihat di listing (SFTP hanya menerima id numerik saat chown).
+  users: Map<string, number>
+  groups: Map<string, number>
 }
 
 type Cb<T> = (err: Error | null | undefined, res?: T) => void
@@ -47,6 +50,12 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
     if (e instanceof AppError) throw e
     throw new AppError('SFTP', (e as Error).message || 'Operasi SFTP gagal.')
   }
+}
+
+// "-rw-r--r--  1 tim  staff  4096 Jan  1 00:00 nama" -> pemilik dan grup; null bila formatnya tidak dikenali.
+export function parseLongname(l: unknown): { owner: string; group: string } | null {
+  const m = typeof l === 'string' ? l.match(/^\S{10}[+@.]?\s+\d+\s+(\S+)\s+(\S+)\s/) : null
+  return m ? { owner: m[1]!, group: m[2]! } : null
 }
 
 const cleanPath = (p: unknown): string => {
@@ -82,7 +91,7 @@ export class SftpManager {
       throw new AppError('SFTP', `Subsystem SFTP tidak tersedia: ${(e as Error).message}`)
     }
     const sid = randomBytes(16).toString('hex')
-    const session: Session = { conn, sftp, label, last: Date.now(), edits: new Map(), events: [] }
+    const session: Session = { conn, sftp, label, last: Date.now(), users: new Map(), groups: new Map(), edits: new Map(), events: [] }
     conn.on('close', () => this.sessions.delete(sid))
     this.sessions.set(sid, session)
     let home = '/'
@@ -130,7 +139,8 @@ export class SftpManager {
     return guard(async () => {
       const { sftp } = this.get(sid)
       const dir = await call<string>((cb) => sftp.realpath(path || '.', cb))
-      const raw = await call<{ filename: string; attrs: { isDirectory(): boolean; isSymbolicLink(): boolean; size: number; mtime: number; mode: number } }[]>((cb) => sftp.readdir(dir, cb))
+      const session = this.get(sid)
+      const raw = await call<{ filename: string; longname?: string; attrs: { isDirectory(): boolean; isSymbolicLink(): boolean; size: number; mtime: number; mode: number; uid: number; gid: number } }[]>((cb) => sftp.readdir(dir, cb))
       const entries: SftpEntry[] = []
       for (const e of raw) {
         if (e.filename === '.' || e.filename === '..') continue
@@ -143,8 +153,19 @@ export class SftpManager {
             /* tautan rusak: anggap berkas */
           }
         }
+        const names = parseLongname(e.longname)
+        const uid = e.attrs.uid ?? 0
+        const gid = e.attrs.gid ?? 0
+        if (names) {
+          if (!/^\d+$/.test(names.owner)) session.users.set(names.owner, uid)
+          if (!/^\d+$/.test(names.group)) session.groups.set(names.group, gid)
+        }
         entries.push({
           name: e.filename,
+          uid,
+          gid,
+          owner: names?.owner ?? String(uid),
+          group: names?.group ?? String(gid),
           dir: dirFlag,
           link,
           size: e.attrs.size,
@@ -188,6 +209,29 @@ export class SftpManager {
     return guard(async () => {
       if (!/^[0-7]{3,4}$/.test(mode ?? '')) throw new AppError('INVALID', 'Mode harus oktal, mis. 644.')
       await call((cb) => this.get(sid).sftp.chmod(cleanPath(path), parseInt(mode, 8), cb))
+    })
+  }
+
+  // Ubah pemilik dan/atau grup. Nama dikenali dari listing yang pernah dibuka; selain itu pakai angka (uid/gid).
+  // Server biasanya hanya mengizinkan root mengubah pemilik, jadi penolakannya diteruskan apa adanya.
+  chown(sid: string, path: string, owner: string, group: string): Promise<void> {
+    return guard(async () => {
+      const session = this.get(sid)
+      const resolve = (v: unknown, known: Map<string, number>, what: string): number | null => {
+        if (v === undefined || v === null || v === '') return null
+        if (typeof v !== 'string') throw new AppError('INVALID', `${what} tidak valid.`)
+        if (/^\d{1,10}$/.test(v)) return Number(v)
+        const id = known.get(v)
+        if (id === undefined) throw new AppError('INVALID', `${what} "${v}" belum dikenal. Pakai angka (uid/gid) atau nama yang tampil di daftar.`)
+        return id
+      }
+      const uid = resolve(owner, session.users, 'Pemilik')
+      const gid = resolve(group, session.groups, 'Grup')
+      if (uid === null && gid === null) throw new AppError('INVALID', 'Isi pemilik dan/atau grup.')
+      const p = cleanPath(path)
+      // SFTP chown selalu membawa pasangan uid+gid, jadi nilai yang tidak diubah diambil dari kondisi sekarang.
+      const cur = await call<{ uid: number; gid: number }>((cb) => session.sftp.stat(p, cb))
+      await call((cb) => session.sftp.chown(p, uid ?? cur.uid, gid ?? cur.gid, cb))
     })
   }
 

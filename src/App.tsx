@@ -59,6 +59,17 @@ export function App() {
   const myOverdue = myOpen.filter((r) => r.overdue).length
   const groups = useMemo(() => groupByProduct(filtered), [filtered])
 
+  // Tinggi header (bisa membungkus baris) dipakai filter task agar menempel tepat di bawahnya saat scroll.
+  useEffect(() => {
+    const el = document.querySelector('.topbar')
+    if (!el) return
+    const set = () => document.documentElement.style.setProperty('--topbar-h', `${el.getBoundingClientRect().height}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ready, settings])
+
   if (!ready || !settings) return <div className="center">Memuat…</div>
 
   return (

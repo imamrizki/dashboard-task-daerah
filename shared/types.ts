@@ -167,6 +167,11 @@ export interface SftpEntry {
   mtime: number
   // Oktal 4 digit, mis. "0644".
   mode: string
+  uid: number
+  gid: number
+  // Nama pemilik/grup (dari longname server); bila server tidak menyediakan, berisi angka uid/gid.
+  owner: string
+  group: string
 }
 
 export interface SftpListing {
@@ -351,6 +356,8 @@ export interface RmIssueDetail {
   subtasks: RmRelated[]
   journals: RmJournal[]
   allowedStatuses: RmStatus[]
+  // true bila Redmine tidak memberi daftar status yang diizinkan, sehingga yang ditampilkan adalah semua status.
+  statusesFallback?: boolean
   attachments: RmAttachment[]
   // Peringatan tidak fatal setelah simpan (mis. task tersimpan tetapi pencatatan waktu gagal).
   warning?: string

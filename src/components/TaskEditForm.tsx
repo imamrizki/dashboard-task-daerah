@@ -338,6 +338,7 @@ export function TaskEditForm({
             </label>
           </div>
         </div>
+        {detail.statusesFallback && <p className="hint">Redmine tidak memberi daftar status yang diizinkan, jadi semua status ditampilkan. Redmine akan menolak perpindahan yang tidak sesuai workflow saat disimpan.</p>}
         <p className="hint">Proyek tidak bisa dipindah dari sini; gunakan Buka di Redmine.</p>
       </fieldset>
 
