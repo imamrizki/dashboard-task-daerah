@@ -50,7 +50,10 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.45 system-ui, 'Segoe UI', sans-serif;
+  font:
+    14px/1.45 system-ui,
+    'Segoe UI',
+    sans-serif;
 }
 
 a {
@@ -431,7 +434,10 @@ details > summary {
   border-radius: 8px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 12px/1.5 ui-monospace, Consolas, monospace;
+  font:
+    12px/1.5 ui-monospace,
+    Consolas,
+    monospace;
 }
 
 /* ---- tabel ---- */
@@ -531,7 +537,9 @@ tbody tr:hover {
   border-radius: 8px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s, transform 0.2s;
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
 }
 
 .toast.show {
@@ -1698,4 +1706,159 @@ button {
 
 .task-table td.nowrap {
   white-space: nowrap;
+}
+
+/* ---- laporan SLA per daerah ---- */
+.modal.sla-report {
+  width: min(1200px, 100%);
+  height: min(860px, 100%);
+}
+
+.report-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.report-form label {
+  min-width: 150px;
+}
+
+.report-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.report-progress progress {
+  width: 100%;
+}
+
+.report-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.report-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.report-chart {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.report-chart h3 {
+  font-size: 13px;
+  margin: 0 0 2px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 42%) 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bars {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bar {
+  display: block;
+  height: 6px;
+  min-width: 2px;
+  border-radius: 3px;
+}
+
+.bar.limit,
+.swatch.limit {
+  background: var(--muted);
+}
+
+.bar.avg,
+.swatch.avg {
+  background: var(--accent);
+}
+
+.bar.avg.over,
+.swatch.over {
+  background: var(--err-text);
+}
+
+.bar-val {
+  white-space: nowrap;
+}
+
+.report-charts .legend {
+  grid-column: 1 / -1;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  border-radius: 2px;
+  margin-left: 6px;
+}
+
+.report-table th,
+.report-table td {
+  padding: 6px 10px;
+}
+
+.report-table th {
+  text-align: center;
+}
+
+.report-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-table tr.clickable {
+  cursor: pointer;
+}
+
+.report-table svg.inline {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+
+.report-table tr.report-detail td {
+  white-space: normal;
+  background: var(--panel-2);
+}
+
+.report-detail ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
 }

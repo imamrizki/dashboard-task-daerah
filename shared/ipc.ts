@@ -24,6 +24,7 @@ import type {
   VaultReveal,
   VaultState
 } from './types'
+import type { ReportProgress, ReportRequest, SlaReport } from './slaReport'
 
 // Kontrak API yang diekspos preload sebagai window.api.
 export interface Api {
@@ -116,6 +117,13 @@ export interface Api {
     meta(projectId: number): Promise<Result<RmIssueMeta>>
     // Edit task (properti, custom field, komentar, status, catatan waktu). Galat validasi Redmine dikembalikan apa adanya (code REJECTED).
     update(id: number, change: RedmineUpdate): Promise<Result<RmIssueDetail>>
+    // Laporan SLA per daerah (Pedoman bagian 5): susun, batalkan, dan ekspor laporan terakhir ke Excel.
+    report: {
+      generate(req: ReportRequest): Promise<Result<SlaReport>>
+      cancel(): Promise<Result<true>>
+      exportXlsx(): Promise<Result<{ saved: boolean; path?: string }>>
+      onProgress(cb: (p: ReportProgress) => void): () => void
+    }
     // Notifikasi percobaan, untuk memastikan toast Windows muncul.
     testNotify(): Promise<Result<true>>
     // Event dari main process; mengembalikan fungsi untuk berhenti berlangganan.

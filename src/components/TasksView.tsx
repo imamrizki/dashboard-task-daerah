@@ -1,4 +1,4 @@
-import { RefreshCw, Settings, X } from 'lucide-react'
+import { BarChart3, RefreshCw, Settings, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Bucket } from '../../shared/redmine'
 import { productName, statusRank } from '../../shared/redmine'
@@ -6,6 +6,7 @@ import { slaBadge, slaKind } from '../../shared/sla'
 import { deploysOn, inDateRange, slaBreached, slaOver, slaWarn, sortRows, sumPoints, type TaskRow } from '../lib/tasks'
 import { useTaskRows, useToday } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
+import { SlaReportDialog } from './SlaReportDialog'
 
 const BUCKETS: { id: Bucket; label: string; hint: string }[] = [
   { id: 'queue', label: 'Antrean tim', hint: 'Ditugaskan ke grup Anda, belum diambil' },
@@ -59,6 +60,7 @@ export function TasksView() {
   const today = useToday()
 
   // Rentang tanggal: bawaan hari ini; kosongkan kedua kolom (atau tombol "Semua tanggal") untuk menampilkan semua.
+  const [reportOpen, setReportOpen] = useState(false)
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(today)
   // Satu daftar terfilter (rentang tanggal + daerah + pencarian): dipakai kartu ringkasan, jumlah di tab, dan tabel.
@@ -190,6 +192,9 @@ export function TasksView() {
         </div>
         <button onClick={() => void refresh()} disabled={refreshing || state.polling}>
           <RefreshCw className={refreshing || state.polling ? 'spin' : ''} /> Segarkan
+        </button>
+        <button onClick={() => setReportOpen(true)} title="Laporan SLA per daerah dan ekspor Excel (Pedoman bagian 5)">
+          <BarChart3 /> Laporan SLA
         </button>
         <span className="muted small">{snapshot ? `Diperbarui ${fmtDate(snapshot.syncedAt)} · ${snapshot.me.name}` : 'Belum pernah sinkron'}</span>
       </section>
@@ -340,6 +345,7 @@ export function TasksView() {
           </table>
         </div>
       )}
+      {reportOpen && <SlaReportDialog onClose={() => setReportOpen(false)} />}
     </>
   )
 }

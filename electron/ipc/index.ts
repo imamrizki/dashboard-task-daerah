@@ -3,6 +3,8 @@ import { writeFileSync } from 'node:fs'
 import type { HostProbe, RedmineSettings, RedmineSettingsInput, RedmineUpdate, Result, SettingsInput, SftpConnectReq, VaultPatch } from '../../shared/types'
 import * as RF from '../services/redmineFiles'
 import * as R from '../services/redmineService'
+import * as SR from '../services/slaReportService'
+import type { ReportRequest } from '../../shared/slaReport'
 import * as SF from '../services/sftpService'
 import * as T from '../services/terminalService'
 import * as V from '../services/vaultService'
@@ -78,7 +80,10 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void): voi
   handle('sftp:touch', async (_e, sid: string, path: string) => (V.touch(), await SF.manager.touch(sid, path), true as const))
   handle('sftp:rename', async (_e, sid: string, a: string, b: string) => (V.touch(), await SF.manager.rename(sid, a, b), true as const))
   handle('sftp:remove', async (_e, sid: string, paths: string[]) => (V.touch(), await SF.manager.remove(sid, paths), true as const))
-  handle('sftp:chown', async (_e, sid: string, path: string, owner: string, group: string) => (V.touch(), await SF.manager.chown(sid, path, owner, group), true as const))
+  handle(
+    'sftp:chown',
+    async (_e, sid: string, path: string, owner: string, group: string) => (V.touch(), await SF.manager.chown(sid, path, owner, group), true as const)
+  )
   handle('sftp:chmod', async (_e, sid: string, path: string, mode: string) => (V.touch(), await SF.manager.chmod(sid, path, mode), true as const))
   handle('sftp:download', (e, sid: string, remote: string) => (V.touch(), SF.download(win(e), sid, remote)))
   handle('sftp:upload', (e, sid: string, dir: string, paths?: string[]) => (V.touch(), SF.upload(win(e), sid, dir, paths)))
@@ -99,6 +104,9 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void): voi
   handle('redmine:meta', (_e, projectId: number) => R.issueMeta(Number(projectId)))
   handle('redmine:update', (_e, id: number, change: RedmineUpdate) => R.updateIssue(Number(id), change))
   handle('redmine:testNotify', () => (R.testNotify(), true as const))
+  handle('redmine:report:generate', (_e, req: ReportRequest) => SR.generate(req))
+  handle('redmine:report:cancel', () => (SR.cancel(), true as const))
+  handle('redmine:report:export', (e) => SR.exportXlsx(BrowserWindow.fromWebContents(e.sender)))
 
   handle('terminal:open', (_e, req: SftpConnectReq) => (V.touch(), T.open(req)))
 

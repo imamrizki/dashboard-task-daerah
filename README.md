@@ -1,7 +1,7 @@
 # Dashboard Akses Daerah & Server
 
 Aplikasi desktop Windows (Electron + React) untuk melihat akses server/database daerah per produk, membuka terminal SSH
-dan file manager SFTP, serta memantau task Redmine pribadi.
+dan file manager SFTP, serta memantau task Redmine pribadi beserta SLA-nya.
 
 ## Instalasi
 
@@ -59,6 +59,33 @@ Server lama yang hanya menawarkan host key ssh-rsa/ssh-dss tetap didukung.
 - Detail task bergaya Redmine: atribut, deskripsi, relasi dan subtask, lampiran, riwayat. Bisa diubah (status, properti, catat waktu, komentar) dengan konfirmasi sebelum dikirim.
 - Notifikasi desktop untuk task baru, perubahan status, komentar, jatuh tempo, dan jadwal deploy. Berjalan di tray agar polling tetap aktif.
 - Task dipetakan ke daerah, sehingga kartu server menampilkan jumlah task dan bisa langsung difilter.
+- Kartu Poin mengikuti filter tanggal (task Bug Fix tidak dihitung).
+
+**Monitoring SLA** (mengikuti *Pedoman SLA Tim Produksi V-TAX 2026*)
+- Kolom SLA di tabel task: sisa waktu atau lewat berapa lama untuk tahapan yang sedang berjalan, dihitung dalam jam kerja
+  (hari kerja, jam kerja, istirahat, dan hari libur bisa diatur).
+- Tahapan per tracker (Support, Bug Fix, Enhancement/Development), siklus Test-Failed, dan status jeda (Pending, Feedback, FAT, …)
+  yang menghentikan hitungan.
+- Batas In Progress diambil dari **Estimasi waktu** (developer) atau **Estimasi Waktu Pengerjaan** (support), dengan cadangan
+  kategori Poin atau 15 menit bila kosong.
+- Setiap tahapan punya penanggung jawab (Developer, Tester/QA, Deployment, Support). Kartu dan notifikasi hanya menghitung
+  pelanggaran pada peran Anda, sedangkan pelanggaran tim lain ditampilkan terpisah.
+- Assign Time dihitung saat task berpindah dari grup tim ke orang, bukan saat masuk antrean grup.
+- Opsi "kerjakan satu per satu": waktu Assigned → In Progress tidak dihitung selama Anda masih punya task lain yang In Progress
+  (aturan tambahan di luar pedoman, bisa dimatikan).
+- Panel SLA di detail task menampilkan tiap tahapan beserta mulai, selesai, siapa yang memindahkan status, durasi, batas, dan status lewat/tercapai.
+- Notifikasi desktop saat tahapan peran Anda hampir habis dan saat lewat batas.
+- Aturan diatur di Pengaturan → Task → Aturan SLA.
+
+**Laporan SLA per Daerah** (tombol *Laporan SLA* di tab Task)
+- Mengambil semua ticket proyek induk (bawaan `v-tax-implementation`) beserta subproject-nya pada rentang Created Date,
+  untuk semua ticket atau task Anda saja.
+- Menampilkan ringkasan per daerah dan tracker: jumlah ticket, pelanggaran, ticket yang lewat SLA, dan Test Failed.
+  Juga ada grafik batas SLA dibanding rata-rata waktu aktual per tahapan.
+- Ekspor Excel sesuai bagian 5 pedoman:
+  - sheet *Ringkasan* dengan grafik batang;
+  - satu sheet per daerah, dikelompokkan per tracker, berisi blok Status 1–8, Jumlah Test Failed, Total Waktu, dan Total Pengerjaan.
+- Riwayat ticket disimpan di cache terenkripsi, sehingga penyusunan ulang lebih cepat. Batas satu laporan: 6.000 ticket dan rentang 1 tahun.
 
 ## Keamanan singkat
 

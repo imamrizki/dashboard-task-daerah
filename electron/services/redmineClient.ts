@@ -129,6 +129,57 @@ export async function listMyClosedIssues(cfg: RmConfig, fetchFn: FetchFn, meId: 
   return out
 }
 
+export interface ProjectIssueQuery {
+  // Id atau identifier proyek induk; subproject ikut diambil (perilaku bawaan Redmine).
+  project: string
+  // Rentang Created Date (YYYY-MM-DD, inklusif).
+  from: string
+  to: string
+  mine: boolean
+  maxIssues: number
+}
+
+// Semua ticket (terbuka dan tertutup) di proyek dan subproject-nya untuk laporan SLA.
+export async function listProjectIssues(
+  cfg: RmConfig,
+  fetchFn: FetchFn,
+  meId: number,
+  q: ProjectIssueQuery,
+  onPage?: (loaded: number, total: number) => void
+): Promise<RmIssue[]> {
+  const out: RmIssue[] = []
+  for (let page = 0; ; page++) {
+    const query: Query = { project_id: q.project, status_id: '*', created_on: `><${q.from}|${q.to}`, sort: 'id', limit: PAGE, offset: page * PAGE }
+    if (q.mine) query.assigned_to_id = 'me'
+    const json = (await request(cfg, fetchFn, 'GET', '/issues.json', query)) as { issues?: unknown[]; total_count?: number } | null
+    if (!json || !Array.isArray(json.issues)) throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat daftar task.')
+    const total = typeof json.total_count === 'number' ? json.total_count : out.length + json.issues.length
+    if (total > q.maxIssues) throw new AppError('INVALID', `Ada ${total} ticket pada periode ini (batas ${q.maxIssues}). Perkecil rentang tanggal.`)
+    for (const raw of json.issues) {
+      const i = normalizeIssue(raw, meId)
+      if (i) out.push(i)
+    }
+    onPage?.(out.length, total)
+    if (json.issues.length < PAGE || (page + 1) * PAGE >= total) break
+  }
+  return out
+}
+
+// Id grup yang menjadi anggota proyek (untuk membedakan penugasan ke grup/antrean tim dari penugasan ke orang).
+export async function listProjectGroups(cfg: RmConfig, fetchFn: FetchFn, project: string): Promise<number[]> {
+  const out = new Set<number>()
+  for (let page = 0; page < 10; page++) {
+    const j = (await request(cfg, fetchFn, 'GET', `/projects/${encodeURIComponent(project)}/memberships.json`, { limit: PAGE, offset: page * PAGE })) as {
+      memberships?: { group?: { id?: number } }[]
+      total_count?: number
+    } | null
+    const list = j?.memberships ?? []
+    for (const m of list) if (typeof m.group?.id === 'number') out.add(m.group.id)
+    if (list.length < PAGE || (page + 1) * PAGE >= (j?.total_count ?? 0)) break
+  }
+  return [...out]
+}
+
 // Riwayat status/assignee satu task untuk SLA (permintaan ringan, tanpa lampiran/relasi).
 export async function getIssueLog(cfg: RmConfig, fetchFn: FetchFn, id: number, statuses: RmStatus[]): Promise<SlaEvent[]> {
   const json = (await request(cfg, fetchFn, 'GET', `/issues/${id}.json`, { include: 'journals' })) as { issue?: { journals?: unknown } } | null

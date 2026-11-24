@@ -109,6 +109,8 @@ export type ErrorCode =
   | 'TOO_LARGE'
   | 'SFTP'
   | 'REJECTED'
+  | 'CANCELLED'
+  | 'BUSY'
   | 'UNKNOWN'
 
 export type Result<T> = { ok: true; data: T } | { ok: false; code: ErrorCode; message: string }

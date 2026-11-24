@@ -151,6 +151,14 @@ async function ensureStatuses(cfg: C.RmConfig): Promise<RmStatus[]> {
   return statuses
 }
 
+// Untuk laporan SLA: pengguna, grup yang diketahui (profil + snapshot), dan daftar status.
+export async function identity(cfg: C.RmConfig): Promise<{ me: RmRef; groups: number[]; statuses: RmStatus[] }> {
+  const who = await ensureMe(cfg)
+  const st = await ensureStatuses(cfg)
+  const snap = loadSnapshot()
+  return { me: who, groups: [...new Set([...myGroups, ...(snap?.groupIds ?? [])])], statuses: st }
+}
+
 // ---------- notifikasi ----------
 
 function show(title: string, body: string, issueId: number | null, urgent: boolean): void {

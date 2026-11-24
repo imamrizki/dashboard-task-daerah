@@ -83,6 +83,12 @@ const api: Api = {
     attachmentSave: (id) => invoke('redmine:attachment:save', id),
     meta: (projectId) => invoke('redmine:meta', projectId),
     update: (id, change) => invoke('redmine:update', id, change),
+    report: {
+      generate: (req) => invoke('redmine:report:generate', req),
+      cancel: () => invoke('redmine:report:cancel'),
+      exportXlsx: () => invoke('redmine:report:export'),
+      onProgress: (cb) => subscribe('redmine:report:progress', cb)
+    },
     testNotify: () => invoke('redmine:testNotify'),
     onSnapshot: (cb) => subscribe('redmine:snapshot', cb),
     onState: (cb) => subscribe('redmine:state', cb),
