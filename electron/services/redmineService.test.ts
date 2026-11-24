@@ -85,8 +85,19 @@ let baseline: Awaited<ReturnType<typeof R.refresh>>
 beforeAll(async () => {
   // Data tiruan harus siap sebelum saveSettings, karena menyimpan pengaturan memicu polling pertama di latar belakang.
   h.state.issues = [issue(1, { status: { id: 17, name: 'Ready to test' } }), issue(2, { due_date: '2020-01-01' })]
-  R.saveSettings({ ...DEFAULT_REDMINE_SETTINGS, baseUrl: 'https://redmine.test', apiKey: 'KEY' }, () => {})
+  // Notifikasi SLA diuji terpisah di sla.test.ts; di sini dimatikan agar hitungan notifikasi perubahan tetap pasti.
+  R.saveSettings(
+    { ...DEFAULT_REDMINE_SETTINGS, baseUrl: 'https://redmine.test', apiKey: 'KEY', sla: { ...DEFAULT_REDMINE_SETTINGS.sla, notify: false } },
+    () => {}
+  )
   baseline = await R.refresh()
+})
+
+it('riwayat SLA diambil sekali dan dipakai ulang selama task tidak berubah', async () => {
+  expect(baseline.issues.every((i) => Array.isArray(i.log))).toBe(true)
+  h.state.requests.length = 0
+  await R.refresh()
+  expect(h.state.requests.filter((p) => /^\/issues\/\d+\.json$/.test(p))).toEqual([])
 })
 
 afterAll(() => R.stop())

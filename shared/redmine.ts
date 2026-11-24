@@ -8,7 +8,10 @@ import {
   type RmJournal,
   type RmRef,
   type RmRelated,
-  type RmStatus
+  type RmStatus,
+  type SlaEvent,
+  type SlaRole,
+  type SlaSettings
 } from './types'
 
 // ---------- util ----------
@@ -140,6 +143,26 @@ export function normalizeJournals(raw: unknown, statuses: RmStatus[]): RmJournal
     out.push({ id, user: { id: user.id, name: user.name.replace(/\s+/g, ' ') }, notes: str(r.notes), createdOn: str(r.created_on), changes })
   }
   return out
+}
+
+// Perubahan status dan assignee dari journal, berurutan waktu, untuk perhitungan SLA. Nama status di-resolve dari id.
+export function normalizeLog(raw: unknown, statuses: RmStatus[]): SlaEvent[] {
+  if (!Array.isArray(raw)) return []
+  const statusName = (v: unknown) => statuses.find((s) => String(s.id) === str(v))?.name || str(v)
+  const out: SlaEvent[] = []
+  for (const j of raw) {
+    const r = rec(j)
+    const at = r ? str(r.created_on) : ''
+    const by = (ref(r?.user)?.name ?? '').replace(/\s+/g, ' ')
+    if (!r || !at || !Array.isArray(r.details)) continue
+    for (const d of r.details) {
+      const x = rec(d)
+      if (!x || x.property !== 'attr') continue
+      if (x.name === 'status_id') out.push({ at, field: 'status', from: statusName(x.old_value), to: statusName(x.new_value), by })
+      else if (x.name === 'assigned_to_id') out.push({ at, field: 'assignee', from: str(x.old_value), to: str(x.new_value), by })
+    }
+  }
+  return out.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 }
 
 // ---------- kelompok status ----------
@@ -287,7 +310,7 @@ export const areaProductKey = (code: string, product: string): string => `${code
 
 // ---------- peristiwa notifikasi ----------
 
-export type EventKind = 'assigned' | 'queue' | 'status' | 'ready-deploy' | 'returned' | 'comment' | 'due' | 'overdue' | 'deploy'
+export type EventKind = 'assigned' | 'queue' | 'status' | 'ready-deploy' | 'returned' | 'comment' | 'due' | 'overdue' | 'deploy' | 'sla'
 
 export interface NotifyEvent {
   // Kunci dedup (disimpan agar peristiwa berbasis waktu tidak diulang).
@@ -462,7 +485,47 @@ export function sanitizeRedmineSettings(input: Partial<RedmineSettings>): Redmin
     autoStart: bool(input.autoStart, d.autoStart),
     waitingStatuses: nameList(input.waitingStatuses, d.waitingStatuses),
     doneStatuses: nameList(input.doneStatuses, d.doneStatuses),
-    projectMap: map
+    projectMap: map,
+    sla: sanitizeSla(input.sla)
+  }
+}
+
+const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/
+const hm = (v: unknown, fallback: string, allowEmpty = false): string =>
+  typeof v === 'string' && (HM_RE.test(v.trim()) || (allowEmpty && v.trim() === '')) ? v.trim() : fallback
+const optNum = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10_000 ? v : null)
+
+const SLA_ROLES: SlaRole[] = ['assign', 'dev', 'qa', 'deploy', 'support']
+
+export function sanitizeSla(input: unknown): SlaSettings {
+  const d = DEFAULT_REDMINE_SETTINGS.sla
+  const s = (rec(input) ?? {}) as Partial<SlaSettings>
+  const days = Array.isArray(s.workDays) ? [...new Set(s.workDays.filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))].sort() : d.workDays
+  let workStart = hm(s.workStart, d.workStart)
+  let workEnd = hm(s.workEnd, d.workEnd)
+  if (workEnd <= workStart) [workStart, workEnd] = [d.workStart, d.workEnd]
+  let breakStart = hm(s.breakStart, d.breakStart, true)
+  let breakEnd = hm(s.breakEnd, d.breakEnd, true)
+  // Istirahat harus utuh di dalam jam kerja; selain itu dianggap tidak ada.
+  if (!breakStart || !breakEnd || breakEnd <= breakStart || breakStart < workStart || breakEnd > workEnd) [breakStart, breakEnd] = ['', '']
+  const holidays = Array.isArray(s.holidays)
+    ? [...new Set(s.holidays.filter((x): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)))].sort().slice(0, 400)
+    : d.holidays
+  return {
+    enabled: bool(s.enabled, d.enabled),
+    notify: bool(s.notify, d.notify),
+    queueOne: bool(s.queueOne, d.queueOne),
+    myRoles: Array.isArray(s.myRoles) ? [...new Set(s.myRoles.filter((x) => SLA_ROLES.includes(x)))] : d.myRoles,
+    workDays: days.length > 0 ? days : d.workDays,
+    workStart,
+    workEnd,
+    breakStart,
+    breakEnd,
+    holidays,
+    warnPercent: intIn(s.warnPercent, 10, 100, d.warnPercent),
+    pauseStatuses: nameList(s.pauseStatuses, d.pauseStatuses),
+    poinMinorMax: optNum(s.poinMinorMax),
+    poinMediumMax: optNum(s.poinMediumMax)
   }
 }
 

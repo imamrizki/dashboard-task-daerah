@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { AppError } from './errors'
-import { getCurrentUser, getIssue, downloadAttachment, getIssueMeta, listMyClosedIssues, listMyIssues, updateIssue, type FetchFn, type RmConfig } from './redmineClient'
+import {
+  getCurrentUser,
+  getIssue,
+  downloadAttachment,
+  getIssueMeta,
+  listMyClosedIssues,
+  listMyIssues,
+  updateIssue,
+  type FetchFn,
+  type RmConfig
+} from './redmineClient'
 
 const cfg: RmConfig = { baseUrl: 'https://redmine.example.id/', apiKey: 'KEY123', timeoutMs: 5000 }
 
@@ -42,8 +52,8 @@ describe('redmineClient', () => {
   it('mengirim API key lewat header, tidak di URL, dan tidak mengikuti redirect', async () => {
     const { fn, calls } = mock([{ body: { user: { id: 149, login: 'imam', firstname: 'Imam', lastname: 'Julian' } } }])
     const u = await getCurrentUser(cfg, fn)
-    expect(u).toEqual({ id: 149, login: 'imam', name: 'Imam Julian' })
-    expect(calls[0]!.url).toBe('https://redmine.example.id/users/current.json')
+    expect(u).toEqual({ id: 149, login: 'imam', name: 'Imam Julian', groups: [] })
+    expect(calls[0]!.url).toBe('https://redmine.example.id/users/current.json?include=groups')
     expect((calls[0]!.init.headers as Record<string, string>)['X-Redmine-API-Key']).toBe('KEY123')
     expect(calls[0]!.url).not.toContain('KEY123')
     expect(calls[0]!.init.redirect).toBe('error')
@@ -72,10 +82,30 @@ describe('redmineClient', () => {
 
   it('edit: properti dipetakan ke body issue; null mengosongkan isian', async () => {
     const { fn, calls } = mock([{ status: 204 }])
-    await updateIssue(cfg, fn, 5, { subject: 'Baru', trackerId: 2, priorityId: 4, assignedToId: null, fixedVersionId: 9, dueDate: null, estimatedHours: 2.5, doneRatio: 30, customFields: [{ id: 7, value: 'x' }] })
+    await updateIssue(cfg, fn, 5, {
+      subject: 'Baru',
+      trackerId: 2,
+      priorityId: 4,
+      assignedToId: null,
+      fixedVersionId: 9,
+      dueDate: null,
+      estimatedHours: 2.5,
+      doneRatio: 30,
+      customFields: [{ id: 7, value: 'x' }]
+    })
     expect(calls).toHaveLength(1)
     expect(JSON.parse(String(calls[0]!.init.body))).toEqual({
-      issue: { subject: 'Baru', tracker_id: 2, priority_id: 4, assigned_to_id: '', fixed_version_id: 9, due_date: '', estimated_hours: 2.5, done_ratio: 30, custom_fields: [{ id: 7, value: 'x' }] }
+      issue: {
+        subject: 'Baru',
+        tracker_id: 2,
+        priority_id: 4,
+        assigned_to_id: '',
+        fixed_version_id: 9,
+        due_date: '',
+        estimated_hours: 2.5,
+        done_ratio: 30,
+        custom_fields: [{ id: 7, value: 'x' }]
+      }
     })
   })
 
@@ -96,7 +126,10 @@ describe('redmineClient', () => {
       const p = new URL(url).pathname
       if (p === '/trackers.json') return new Response(JSON.stringify({ trackers: [{ id: 1, name: 'Bug Fix' }] }), { status: 200 })
       if (p === '/custom_fields.json') return new Response('', { status: 403 })
-      if (p.endsWith('/memberships.json')) return new Response(JSON.stringify({ memberships: [{ user: { id: 3, name: 'B  C' } }, { group: { id: 2, name: 'Team' } }], total_count: 2 }), { status: 200 })
+      if (p.endsWith('/memberships.json'))
+        return new Response(JSON.stringify({ memberships: [{ user: { id: 3, name: 'B  C' } }, { group: { id: 2, name: 'Team' } }], total_count: 2 }), {
+          status: 200
+        })
       return new Response(JSON.stringify({}), { status: 200 })
     }
     const m = await getIssueMeta(cfg, fn, 140)
@@ -113,7 +146,18 @@ describe('redmineClient', () => {
       calls.push(new URL(url).pathname)
       keys.push((init?.headers as Record<string, string> | undefined)?.['X-Redmine-API-Key'])
       if (url.endsWith('/attachments/9.json')) {
-        return new Response(JSON.stringify({ attachment: { id: 9, filename: 'a.png', content_type: 'image/png', filesize: 3, content_url: 'https://redmine.example.id/attachments/download/9/a.png' } }), { status: 200 })
+        return new Response(
+          JSON.stringify({
+            attachment: {
+              id: 9,
+              filename: 'a.png',
+              content_type: 'image/png',
+              filesize: 3,
+              content_url: 'https://redmine.example.id/attachments/download/9/a.png'
+            }
+          }),
+          { status: 200 }
+        )
       }
       return new Response(new Uint8Array([1, 2, 3]), { status: 200 })
     }

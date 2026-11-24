@@ -241,7 +241,49 @@ export interface RedmineSettings {
   doneStatuses: string[]
   // Koreksi pemetaan manual: id proyek Redmine -> kode_area daerah.
   projectMap: Record<string, string>
+  // Pemantauan SLA sesuai Pedoman SLA Tim Produksi V-TAX.
+  sla: SlaSettings
 }
+
+export interface SlaSettings {
+  enabled: boolean
+  // Notifikasi desktop saat tahapan task giliran saya hampir habis / lewat batas.
+  notify: boolean
+  // Peran saya: hanya pelanggaran pada tahapan peran ini yang dihitung di kartu/tag/notifikasi; tahapan tim lain tetap ditampilkan.
+  myRoles: SlaRole[]
+  // Developer mengerjakan satu task In Progress sekaligus: waktu antre di tahap Assigned → In Progress tidak dihitung
+  // selama ada task lain milik saya yang berstatus In Progress (aturan tambahan di luar pedoman).
+  queueOne: boolean
+  // Hari kerja: 0 = Minggu ... 6 = Sabtu. Tim shift bisa menambahkan Sabtu/Minggu.
+  workDays: number[]
+  // Jam kerja "HH:MM"; istirahat dikurangkan (kosongkan keduanya bila tidak ada).
+  workStart: string
+  workEnd: string
+  breakStart: string
+  breakEnd: string
+  // Hari libur (YYYY-MM-DD) yang tidak dihitung.
+  holidays: string[]
+  // Badge "hampir habis" saat waktu terpakai mencapai persentase ini dari batas.
+  warnPercent: number
+  // Status yang menghentikan sementara hitungan tahapan (menunggu pihak lain/FAT).
+  pauseStatuses: string[]
+  // Kategori Enhancement bila Estimated time kosong: Poin <= minorMax -> Minor, <= mediumMax -> Medium, selebihnya Major. null = belum dipetakan.
+  poinMinorMax: number | null
+  poinMediumMax: number | null
+}
+
+// Satu perubahan dari riwayat task yang relevan untuk SLA. Untuk assignee, from/to berisi id (string kosong = tidak ada).
+export interface SlaEvent {
+  at: string
+  field: 'status' | 'assignee'
+  from: string
+  to: string
+  // Nama pengguna yang melakukan perubahan (dari journal).
+  by: string
+}
+
+// Penanggung jawab tahapan SLA: penugasan (lead), developer, tester/QA, deployment, support.
+export type SlaRole = 'assign' | 'dev' | 'qa' | 'deploy' | 'support'
 
 export interface RedmineSettingsView extends RedmineSettings {
   hasKey: boolean
@@ -268,7 +310,23 @@ export const DEFAULT_REDMINE_SETTINGS: RedmineSettings = {
   autoStart: false,
   waitingStatuses: ['Ready to test', 'Testing', 'Request for FAT', 'FAT', 'Finish FAT', 'Resolved'],
   doneStatuses: ['Deployed', 'Closed', 'Rejected'],
-  projectMap: {}
+  projectMap: {},
+  sla: {
+    enabled: true,
+    notify: true,
+    myRoles: ['dev'],
+    queueOne: true,
+    workDays: [1, 2, 3, 4, 5],
+    workStart: '08:00',
+    workEnd: '17:00',
+    breakStart: '12:00',
+    breakEnd: '13:00',
+    holidays: [],
+    warnPercent: 80,
+    pauseStatuses: ['Pending', 'Feedback', 'Request for FAT', 'FAT', 'Finish FAT'],
+    poinMinorMax: null,
+    poinMediumMax: null
+  }
 }
 
 export interface RmRef {
@@ -309,6 +367,8 @@ export interface RmIssue {
   closed?: boolean
   // Semua custom field (termasuk yang kosong; id dipakai saat mengubah nilainya).
   fields: { id: number; name: string; value: string }[]
+  // Riwayat status/assignee untuk SLA; diambil terpisah dan di-cache per updatedOn (undefined = belum diambil).
+  log?: SlaEvent[]
 }
 
 export interface RmStatus {
@@ -355,6 +415,7 @@ export interface RmIssueDetail {
   related: RmRelated[]
   subtasks: RmRelated[]
   journals: RmJournal[]
+  log: SlaEvent[]
   allowedStatuses: RmStatus[]
   // true bila Redmine tidak memberi daftar status yang diizinkan, sehingga yang ditampilkan adalah semua status.
   statusesFallback?: boolean
@@ -393,6 +454,8 @@ export interface RedmineSnapshot {
   syncedAt: string
   me: RmRef
   issues: RmIssue[]
+  // Id grup (antrean tim) milik pengguna: penugasan ke grup bukan Assign Time SLA.
+  groupIds?: number[]
 }
 
 export interface RedmineState {

@@ -8,13 +8,27 @@ import { buildRows, type TaskRow } from './tasks'
 export function useToday(): string {
   const [today, setToday] = useState(() => localDate(new Date()))
   useEffect(() => {
-    const t = setInterval(() => setToday((d) => {
-      const n = localDate(new Date())
-      return n === d ? d : n
-    }), 60_000)
+    const t = setInterval(
+      () =>
+        setToday((d) => {
+          const n = localDate(new Date())
+          return n === d ? d : n
+        }),
+      60_000
+    )
     return () => clearInterval(t)
   }, [])
   return today
+}
+
+// Waktu sekarang yang diperbarui tiap menit, agar sisa waktu SLA berjalan tanpa menunggu polling.
+export function useNow(): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(t)
+  }, [])
+  return now
 }
 
 export function useTaskRows(): TaskRow[] {
@@ -22,5 +36,9 @@ export function useTaskRows(): TaskRow[] {
   const settings = useRm((s) => s.settings)
   const dataset = useStore((s) => s.dataset)
   const today = useToday()
-  return useMemo(() => (snapshot && settings ? buildRows(snapshot.issues, dataset?.items ?? [], settings, today) : []), [snapshot, settings, dataset, today])
+  const now = useNow()
+  return useMemo(
+    () => (snapshot && settings ? buildRows(snapshot.issues, dataset?.items ?? [], settings, today, now, snapshot.groupIds) : []),
+    [snapshot, settings, dataset, today, now]
+  )
 }

@@ -1,11 +1,26 @@
 import { useState, type FormEvent } from 'react'
-import type { RedmineSettingsInput, RedmineSettingsView } from '../../shared/types'
+import { ROLE_LABEL } from '../../shared/sla'
+import type { RedmineSettingsInput, RedmineSettingsView, SlaRole, SlaSettings } from '../../shared/types'
 import { useRm } from '../rmStore'
 import { useStore } from '../store'
 
 type Notice = { kind: 'ok' | 'err'; text: string } | null
+const DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
+const ROLE_OPTIONS = Object.entries(ROLE_LABEL) as [SlaRole, string][]
+const ROLE_HINT: Record<SlaRole, string> = {
+  assign: 'New → Assigned',
+  dev: 'Assigned → In Progress, In Progress → Ready to test / Resolved (Bug Fix)',
+  qa: 'Ready to test → Testing, Testing → Test-Passed/Failed',
+  deploy: 'Test-Passed → Deployed',
+  support: 'Tahapan tracker Support, Deployed → Resolved/Closed'
+}
+const numOrNull = (v: string): number | null => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v))
 
-const toList = (t: string) => t.split(/[,\n]/).map((x) => x.trim()).filter(Boolean)
+const toList = (t: string) =>
+  t
+    .split(/[,\n]/)
+    .map((x) => x.trim())
+    .filter(Boolean)
 
 export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsView }) {
   const { saveSettings, openSettings } = useRm()
@@ -13,12 +28,16 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
   const [form, setForm] = useState<RedmineSettingsView>(settings)
   const [waiting, setWaiting] = useState(settings.waitingStatuses.join(', '))
   const [done, setDone] = useState(settings.doneStatuses.join(', '))
+  const [holidays, setHolidays] = useState(settings.sla.holidays.join(', '))
+  const [pauses, setPauses] = useState(settings.sla.pauseStatuses.join(', '))
   const [apiKey, setApiKey] = useState('')
   const [clearKey, setClearKey] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
 
   const set = <K extends keyof RedmineSettingsView>(key: K, value: RedmineSettingsView[K]) => setForm((f) => ({ ...f, [key]: value }))
+  const setSla = <K extends keyof SlaSettings>(key: K, value: SlaSettings[K]) => setForm((f) => ({ ...f, sla: { ...f.sla, [key]: value } }))
+  const sla = form.sla
 
   const toInput = (): RedmineSettingsInput => {
     const { hasKey: _ignored, ...rest } = form
@@ -27,6 +46,7 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
       ...rest,
       waitingStatuses: toList(waiting),
       doneStatuses: toList(done),
+      sla: { ...form.sla, holidays: toList(holidays), pauseStatuses: toList(pauses) },
       apiKey: clearKey ? null : apiKey.trim() !== '' ? apiKey.trim() : undefined
     }
   }
@@ -73,7 +93,15 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
         </label>
         <label>
           API key pribadi
-          <input type="password" value={apiKey} placeholder={keyPlaceholder} disabled={clearKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="new-password" spellCheck={false} />
+          <input
+            type="password"
+            value={apiKey}
+            placeholder={keyPlaceholder}
+            disabled={clearKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            autoComplete="new-password"
+            spellCheck={false}
+          />
         </label>
         {settings.hasKey && (
           <label className="check">
@@ -82,8 +110,8 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
           </label>
         )}
         <p className="hint">
-          Redmine → My account → <b>API access key</b> → Show (bukan Atom access key). Key disimpan terenkripsi (DPAPI Windows) dan hanya dipakai oleh
-          proses utama; tidak pernah dikirim ke tampilan. Key berhak seperti akun Anda, jadi gunakan Reset di Redmine bila pernah terlihat orang lain.
+          Redmine → My account → <b>API access key</b> → Show (bukan Atom access key). Key disimpan terenkripsi (DPAPI Windows) dan hanya dipakai oleh proses
+          utama; tidak pernah dikirim ke tampilan. Key berhak seperti akun Anda, jadi gunakan Reset di Redmine bila pernah terlihat orang lain.
         </p>
 
         <div className="row">
@@ -118,6 +146,106 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
           {check('runInTray', 'Tombol tutup menyembunyikan ke tray (perlu agar notifikasi tetap muncul)')}
           {check('autoStart', 'Jalankan otomatis saat Windows dimulai (hanya versi terpasang/portable)')}
         </fieldset>
+
+        <details>
+          <summary>Aturan SLA (Pedoman SLA Tim Produksi V-TAX)</summary>
+          <label className="check">
+            <input type="checkbox" checked={sla.enabled} onChange={(e) => setSla('enabled', e.target.checked)} />
+            Pantau SLA (kolom SLA, KPI Lewat SLA, dan linimasa di detail task)
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={sla.notify} disabled={!sla.enabled} onChange={(e) => setSla('notify', e.target.checked)} />
+            Notifikasi saat tahapan task giliran saya hampir habis atau lewat batas
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={sla.queueOne} disabled={!sla.enabled} onChange={(e) => setSla('queueOne', e.target.checked)} />
+            Kerjakan satu per satu: waktu Assigned → In Progress tidak dihitung selama ada task lain saya yang masih In Progress
+          </label>
+          <fieldset className="bulk">
+            <legend>Peran saya: hanya pelanggaran pada tahapan ini yang dihitung</legend>
+            <div className="day-checks">
+              {ROLE_OPTIONS.map(([role, label]) => (
+                <label key={role} className="check" title={ROLE_HINT[role]}>
+                  <input
+                    type="checkbox"
+                    checked={sla.myRoles.includes(role)}
+                    onChange={(e) => setSla('myRoles', e.target.checked ? [...sla.myRoles, role] : sla.myRoles.filter((x) => x !== role))}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="hint">
+              Developer: Assigned → In Progress → Ready to test (dan Bug Fix sampai Resolved). Tester/QA: Ready to test → Testing → Test-Passed/Failed.
+              Deployment: Test-Passed → Deployed. Support: tahapan tracker Support dan Deployed → Closed. Penugasan: New → Assigned. Tahapan tim lain tetap
+              tampil di detail task, tetapi tidak dihitung di kartu, tag, maupun notifikasi.
+            </p>
+          </fieldset>
+          <fieldset className="bulk">
+            <legend>Hari kerja (centang Sabtu/Minggu untuk tim shift)</legend>
+            <div className="day-checks">
+              {DAYS.map((d, i) => (
+                <label key={d} className="check">
+                  <input
+                    type="checkbox"
+                    checked={sla.workDays.includes(i)}
+                    onChange={(e) => setSla('workDays', e.target.checked ? [...sla.workDays, i].sort() : sla.workDays.filter((x) => x !== i))}
+                  />
+                  {d}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="row">
+            <label>
+              Jam kerja mulai
+              <input type="time" value={sla.workStart} onChange={(e) => setSla('workStart', e.target.value)} />
+            </label>
+            <label>
+              Jam kerja selesai
+              <input type="time" value={sla.workEnd} onChange={(e) => setSla('workEnd', e.target.value)} />
+            </label>
+          </div>
+          <div className="row">
+            <label>
+              Istirahat mulai
+              <input type="time" value={sla.breakStart} onChange={(e) => setSla('breakStart', e.target.value)} />
+            </label>
+            <label>
+              Istirahat selesai
+              <input type="time" value={sla.breakEnd} onChange={(e) => setSla('breakEnd', e.target.value)} />
+            </label>
+          </div>
+          <label>
+            Hari libur (YYYY-MM-DD, pisahkan dengan koma)
+            <textarea rows={2} value={holidays} onChange={(e) => setHolidays(e.target.value)} placeholder="2026-12-25, 2027-01-01" />
+          </label>
+          <label>
+            Status jeda: hitungan berhenti sementara (pisahkan dengan koma)
+            <textarea rows={2} value={pauses} onChange={(e) => setPauses(e.target.value)} />
+          </label>
+          <div className="row">
+            <label>
+              Peringatan "hampir habis" pada (% batas)
+              <input type="number" min={10} max={100} value={sla.warnPercent} onChange={(e) => setSla('warnPercent', Number(e.target.value))} />
+            </label>
+          </div>
+          <div className="row">
+            <label>
+              Poin maks. Enhancement Minor
+              <input type="number" min={0} step="any" value={sla.poinMinorMax ?? ''} onChange={(e) => setSla('poinMinorMax', numOrNull(e.target.value))} />
+            </label>
+            <label>
+              Poin maks. Enhancement Medium
+              <input type="number" min={0} step="any" value={sla.poinMediumMax ?? ''} onChange={(e) => setSla('poinMediumMax', numOrNull(e.target.value))} />
+            </label>
+          </div>
+          <p className="hint">
+            Batas per tahapan mengikuti pedoman. Batas In Progress → Ready to test (Enhancement) = Estimasi waktu developer, dan In Progress → Resolved
+            (Support) = Estimasi Waktu Pengerjaan. Bila Estimasi waktu kosong, kategori diambil dari Poin (Minor 8 jam, Medium 24 jam, Major 40 jam); bila
+            Estimasi pengerjaan Support kosong, dipakai 15 menit (Tarikan Data 1 jam).
+          </p>
+        </details>
 
         <details>
           <summary>Kelompok status</summary>

@@ -1,4 +1,5 @@
 import { areaProductKey, bucketOf, buildAreaIndex, isDueToday, isOverdue, matchArea, productName, type Bucket, type MatchHow } from '../../shared/redmine'
+import { busyByIssue, evaluateSla, type SlaResult } from '../../shared/sla'
 import type { RedmineSettings, RmIssue, ServerItem } from '../../shared/types'
 
 export interface TaskRow {
@@ -9,10 +10,20 @@ export interface TaskRow {
   area: { code: string; how: MatchHow } | null
   // Kunci kartu server "kode|PRODUK"; null bila daerah belum terpetakan.
   key: string | null
+  // null bila tracker di luar pedoman SLA, pemantauan dimatikan, atau riwayat belum diambil.
+  sla: SlaResult | null
 }
 
-export function buildRows(issues: RmIssue[], items: ServerItem[], s: RedmineSettings, today: string): TaskRow[] {
+export function buildRows(
+  issues: RmIssue[],
+  items: ServerItem[],
+  s: RedmineSettings,
+  today: string,
+  now = Date.now(),
+  groupIds: readonly number[] = []
+): TaskRow[] {
   const index = buildAreaIndex(items)
+  const busy = s.sla.enabled && s.sla.queueOne ? busyByIssue(issues, now) : null
   return issues.map((issue) => {
     const bucket = bucketOf(issue, s)
     const area = matchArea(index, issue.projectId, issue.projectName, s.projectMap)
@@ -22,7 +33,8 @@ export function buildRows(issues: RmIssue[], items: ServerItem[], s: RedmineSett
       overdue: isOverdue(issue, bucket, today),
       dueToday: isDueToday(issue, bucket, today),
       area,
-      key: area ? areaProductKey(area.code, productName(issue.product)) : null
+      key: area ? areaProductKey(area.code, productName(issue.product)) : null,
+      sla: s.sla.enabled ? evaluateSla(issue, issue.log, s.sla, now, groupIds, busy?.get(issue.id)) : null
     }
   })
 }
@@ -73,7 +85,15 @@ export function sortRows(rows: TaskRow[]): TaskRow[] {
   })
 }
 
-export const sumPoints = (rows: TaskRow[]): number => rows.reduce((n, r) => n + (Number(r.issue.points) || 0), 0)
+// Task Bug Fix tidak dihitung Poin-nya.
+export const isBugFix = (issue: RmIssue): boolean => /bug/i.test(issue.tracker)
+export const sumPoints = (rows: TaskRow[]): number => rows.reduce((n, r) => (isBugFix(r.issue) ? n : n + (Number(r.issue.points) || 0)), 0)
+
+// Task yang tahapan SLA peran saya sedang berjalan dan sudah lewat / hampir habis (tahapan tim lain tidak dihitung).
+export const slaOver = (r: TaskRow): boolean => r.sla?.state === 'over' && r.sla.activeMine
+export const slaWarn = (r: TaskRow): boolean => r.sla?.state === 'warn' && r.sla.activeMine
+// Task yang punya minimal satu tahapan peran saya melebihi batas (sedang berjalan maupun yang sudah lewat).
+export const slaBreached = (r: TaskRow): boolean => (r.sla?.myBreaches ?? 0) > 0
 
 // Filter tanggal task mengacu ke Start date.
 export type DateField = 'startDate'

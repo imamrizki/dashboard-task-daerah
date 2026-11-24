@@ -9,6 +9,7 @@ import type {
   RedmineUpdate,
   RmIssueDetail,
   RmIssueMeta,
+  RmIssue,
   RmJournal,
   RmRef,
   RmStatus
@@ -25,6 +26,7 @@ import {
   validateRedmineBaseUrl,
   type NotifyEvent
 } from '../../shared/redmine'
+import { slaEvents, slaKind } from '../../shared/sla'
 import { AppError } from './errors'
 import * as C from './redmineClient'
 import { readEncrypted, readJson, writeEncrypted, writeJson } from './storage'
@@ -39,6 +41,9 @@ const MAX_JOURNAL_FETCH = 20
 // Riwayat task tertutup yang ditarik untuk tab Selesai (hari sejak terakhir diperbarui).
 const CLOSED_DAYS = 30
 const NOTIFIED_KEEP_DAYS = 30
+// Riwayat SLA yang diambil per putaran polling (sisanya menyusul di putaran berikutnya) dan jumlah permintaan paralel.
+const MAX_LOG_FETCH = 40
+const LOG_CONCURRENCY = 4
 
 // net.fetch memakai network stack Chromium (proxy sistem, CA Windows).
 export const electronFetch: C.FetchFn = (input, init) => net.fetch(input, init)
@@ -100,6 +105,7 @@ export function shouldRunInTray(): boolean {
 // ---------- state ----------
 
 let me: RmRef | null = null
+let myGroups: number[] = []
 let statuses: RmStatus[] = []
 let lastError: RedmineState['lastError'] = null
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -135,6 +141,7 @@ async function ensureMe(cfg: C.RmConfig): Promise<RmRef> {
   if (!me) {
     const u = await C.getCurrentUser(cfg, electronFetch)
     me = { id: u.id, name: u.name }
+    myGroups = u.groups
   }
   return me
 }
@@ -165,7 +172,12 @@ function dispatch(events: NotifyEvent[]): void {
   }
   const lines = events.slice(0, 4).map((e) => `• ${e.title.replace(/^⚠ /, '')}: ${e.body.split(' — ')[0]}`)
   if (events.length > 4) lines.push(`… dan ${events.length - 4} lainnya`)
-  show(`${events.length} pembaruan task Redmine`, lines.join('\n'), null, events.some((e) => e.urgent))
+  show(
+    `${events.length} pembaruan task Redmine`,
+    lines.join('\n'),
+    null,
+    events.some((e) => e.urgent)
+  )
 }
 
 async function collectEvents(
@@ -193,8 +205,46 @@ async function collectEvents(
   }
   const now = new Date()
   const persisted = loadPersisted()
-  const timed = [...dueEvents(nextOpen, localDate(now), settings, persisted.notified), ...deployEvents(nextOpen, now, settings, persisted.notified)]
+  const timed = [
+    ...dueEvents(nextOpen, localDate(now), settings, persisted.notified),
+    ...deployEvents(nextOpen, now, settings, persisted.notified),
+    ...slaEvents(next.issues, settings, now.getTime(), persisted.notified, next.groupIds)
+  ]
   return { events: [...events, ...timed], stateKeys: timed.map((e) => e.key) }
+}
+
+// ---------- riwayat SLA ----------
+
+// Riwayat dipakai ulang dari snapshot sebelumnya selama updatedOn sama; yang belum ada diambil bertahap.
+async function attachLogs(cfg: C.RmConfig, settings: RedmineSettings, prev: RedmineSnapshot | null, issues: RmIssue[]): Promise<void> {
+  if (!settings.sla.enabled) return
+  const old = new Map((prev?.issues ?? []).map((i) => [i.id, i]))
+  const missing: RmIssue[] = []
+  for (const i of issues) {
+    if (!slaKind(i.tracker)) continue
+    const p = old.get(i.id)
+    // Riwayat versi lama (tanpa nama pelaku) diambil ulang.
+    if (p?.log && p.updatedOn === i.updatedOn && p.log.every((e) => typeof e.by === 'string')) i.log = p.log
+    else missing.push(i)
+  }
+  if (missing.length === 0) return
+  const st = await ensureStatuses(cfg).catch(() => statuses)
+  // Prioritas: task terbuka yang baru berubah, lalu task terbuka lain, terakhir task tertutup.
+  const score = (i: RmIssue) => (i.closed ? 2 : old.get(i.id)?.log ? 0 : 1)
+  const queue = missing.sort((a, b) => score(a) - score(b)).slice(0, MAX_LOG_FETCH)
+  const worker = async () => {
+    for (let i = queue.shift(); i; i = queue.shift()) {
+      try {
+        i.log = await C.getIssueLog(cfg, electronFetch, i.id, st)
+      } catch (e) {
+        // API key ditolak menggagalkan putaran; galat lain (mis. 403 satu task) cukup dilewati.
+        if (e instanceof AppError && e.code === 'AUTH') throw e
+        const p = old.get(i.id)
+        if (p?.log) i.log = p.log
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: LOG_CONCURRENCY }, worker))
 }
 
 // ---------- polling ----------
@@ -211,7 +261,10 @@ function runPoll(): Promise<RedmineSnapshot> {
     const closed = await C.listMyClosedIssues(cfg, electronFetch, who.id, since).catch(() => (prev?.issues ?? []).filter((i) => i.closed))
     const openIds = new Set(open.map((i) => i.id))
     const issues = [...open, ...closed.filter((i) => !openIds.has(i.id))]
-    const next: RedmineSnapshot = { version: 1, syncedAt: new Date().toISOString(), me: who, issues }
+    await attachLogs(cfg, settings, prev, issues)
+    // Grup dari profil, ditambah assignee task antrean (assigned_to_id=me tanpa ditugaskan langsung ke saya = grup saya).
+    const groupIds = [...new Set([...myGroups, ...issues.filter((i) => !i.mine && i.assignedTo).map((i) => i.assignedTo!.id)])]
+    const next: RedmineSnapshot = { version: 1, syncedAt: new Date().toISOString(), me: who, issues, groupIds }
 
     if (settings.notifyEnabled) {
       const { events, stateKeys } = await collectEvents(cfg, settings, who, prev, next)
@@ -332,12 +385,21 @@ function validateUpdate(change: RedmineUpdate): void {
   const c = change as Record<string, unknown>
   if (c.notes !== undefined && (typeof c.notes !== 'string' || c.notes.length > 20_000)) throw bad('Komentar')
   if (c.privateNotes !== undefined && typeof c.privateNotes !== 'boolean') throw bad('Catatan privat')
-  for (const k of ['statusId', 'trackerId', 'priorityId'] as const) if (c[k] !== undefined && !isId(c[k])) throw bad(k === 'statusId' ? 'Status' : k === 'trackerId' ? 'Tracker' : 'Prioritas')
-  for (const k of ['assignedToId', 'fixedVersionId'] as const) if (c[k] !== undefined && c[k] !== null && !isId(c[k])) throw bad(k === 'assignedToId' ? 'Penerima tugas' : 'Versi')
-  if (c.subject !== undefined && (typeof c.subject !== 'string' || c.subject.trim() === '' || c.subject.length > 255)) throw bad('Subject (wajib, maksimal 255 karakter)')
+  for (const k of ['statusId', 'trackerId', 'priorityId'] as const)
+    if (c[k] !== undefined && !isId(c[k])) throw bad(k === 'statusId' ? 'Status' : k === 'trackerId' ? 'Tracker' : 'Prioritas')
+  for (const k of ['assignedToId', 'fixedVersionId'] as const)
+    if (c[k] !== undefined && c[k] !== null && !isId(c[k])) throw bad(k === 'assignedToId' ? 'Penerima tugas' : 'Versi')
+  if (c.subject !== undefined && (typeof c.subject !== 'string' || c.subject.trim() === '' || c.subject.length > 255))
+    throw bad('Subject (wajib, maksimal 255 karakter)')
   if (c.description !== undefined && (typeof c.description !== 'string' || c.description.length > 200_000)) throw bad('Deskripsi')
-  for (const k of ['startDate', 'dueDate'] as const) if (c[k] !== undefined && c[k] !== null && !(typeof c[k] === 'string' && DATE_RE.test(c[k] as string))) throw bad('Tanggal')
-  if (c.estimatedHours !== undefined && c.estimatedHours !== null && !(typeof c.estimatedHours === 'number' && c.estimatedHours >= 0 && c.estimatedHours <= 100_000)) throw bad('Estimasi waktu')
+  for (const k of ['startDate', 'dueDate'] as const)
+    if (c[k] !== undefined && c[k] !== null && !(typeof c[k] === 'string' && DATE_RE.test(c[k] as string))) throw bad('Tanggal')
+  if (
+    c.estimatedHours !== undefined &&
+    c.estimatedHours !== null &&
+    !(typeof c.estimatedHours === 'number' && c.estimatedHours >= 0 && c.estimatedHours <= 100_000)
+  )
+    throw bad('Estimasi waktu')
   if (c.doneRatio !== undefined && !(Number.isInteger(c.doneRatio) && (c.doneRatio as number) >= 0 && (c.doneRatio as number) <= 100)) throw bad('% Done')
   const cf = change.customFields
   if (cf !== undefined) {
@@ -347,7 +409,13 @@ function validateUpdate(change: RedmineUpdate): void {
   const t = change.timeEntry
   if (t !== undefined) {
     const ok =
-      typeof t === 'object' && t !== null && typeof t.hours === 'number' && t.hours > 0 && t.hours <= 1000 && isId(t.activityId) && (t.comments === undefined || (typeof t.comments === 'string' && t.comments.length <= 1024))
+      typeof t === 'object' &&
+      t !== null &&
+      typeof t.hours === 'number' &&
+      t.hours > 0 &&
+      t.hours <= 1000 &&
+      isId(t.activityId) &&
+      (t.comments === undefined || (typeof t.comments === 'string' && t.comments.length <= 1024))
     if (!ok) throw bad('Catatan waktu (jam harus > 0 dan aktivitas dipilih)')
   }
 }

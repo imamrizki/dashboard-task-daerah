@@ -1,0 +1,597 @@
+// Perhitungan SLA ticket sesuai "Aturan SLA Penanganan Request / Issue V-TAX Implementation" v1.1 (13 Nov 2026).
+// Logika murni (tanpa Electron/DOM): dipakai renderer dan main process, diuji di sla.test.ts.
+//
+// Tafsiran yang dipakai (pedoman belum mengatur, bisa disesuaikan di sini):
+// - Redmine tidak punya status "Assigned": Assign Time = saat assignee pertama kali diisi (atau Created bila sudah diisi sejak dibuat).
+// - Bug Fix memakai tabel 4.2 (10 menit dan 120 menit), bukan tabel ringkasan 4.5 yang berbeda.
+// - Status jeda (Pending, Feedback, FAT, ...) menghentikan sementara hitungan tahapan yang sedang berjalan.
+// - Status yang dilewati (mis. New langsung In Progress) membuat tahapan perantara bernilai 0 menit dan ditandai "dilewati".
+// - Created Date = tanggal dibuat di Redmine.
+// - Batas In Progress → Ready to test (Enhancement) = Estimasi waktu (estimated_hours); Support = custom field "Estimasi Waktu Pengerjaan".
+import { bucketOf, localDate, type NotifyEvent } from './redmine'
+import type { RedmineSettings, RmIssue, SlaEvent, SlaRole, SlaSettings } from './types'
+
+export type SlaKind = 'support' | 'bug' | 'dev'
+
+export function slaKind(tracker: string): SlaKind | null {
+  const t = tracker.toLowerCase()
+  if (t.includes('support')) return 'support'
+  if (t.includes('bug')) return 'bug'
+  if (/enhancement|development|feature/.test(t)) return 'dev'
+  return null
+}
+
+// ---------- waktu kerja ----------
+
+const toMin = (hm: string): number => {
+  const [h = 0, m = 0] = hm.split(':').map(Number)
+  return h * 60 + m
+}
+
+function windows(s: SlaSettings): [number, number][] {
+  const a = toMin(s.workStart)
+  const b = toMin(s.workEnd)
+  return s.breakStart && s.breakEnd
+    ? [
+        [a, toMin(s.breakStart)],
+        [toMin(s.breakEnd), b]
+      ]
+    : [[a, b]]
+}
+
+// Menit kerja antara dua waktu (epoch ms), mengikuti hari kerja, jam kerja, istirahat, dan hari libur.
+export function workMinutes(from: number, to: number, s: SlaSettings): number {
+  if (!(to > from)) return 0
+  const wins = windows(s)
+  const days = new Set(s.workDays)
+  const holidays = new Set(s.holidays)
+  const f = new Date(from)
+  let y = f.getFullYear()
+  let mo = f.getMonth()
+  let d = f.getDate()
+  let total = 0
+  // Batas iterasi ~10 tahun, hanya pengaman dari data tanggal yang rusak.
+  for (let i = 0; i < 3700; i++) {
+    const dayStart = new Date(y, mo, d).getTime()
+    if (dayStart >= to) break
+    const day = new Date(y, mo, d)
+    if (days.has(day.getDay()) && !holidays.has(localDate(day))) {
+      for (const [ws, we] of wins) {
+        const a = Math.max(from, new Date(y, mo, d, 0, ws).getTime())
+        const b = Math.min(to, new Date(y, mo, d, 0, we).getTime())
+        if (b > a) total += b - a
+      }
+    }
+    const next = new Date(y, mo, d + 1)
+    y = next.getFullYear()
+    mo = next.getMonth()
+    d = next.getDate()
+  }
+  return total / 60_000
+}
+
+// "45 mnt", "2 j 5 mnt", "1 hr 3 j" (1 hari = jam kerja per hari).
+export function fmtMinutes(min: number, s?: SlaSettings): string {
+  const m = Math.max(0, Math.round(min))
+  const perDay = s ? windows(s).reduce((n, [a, b]) => n + (b - a), 0) : 480
+  if (m < 60) return `${m} mnt`
+  if (m < perDay) return `${Math.floor(m / 60)} j${m % 60 ? ` ${m % 60} mnt` : ''}`
+  const days = Math.floor(m / perDay)
+  const h = Math.floor((m % perDay) / 60)
+  return `${days} hr${h ? ` ${h} j` : ''}`
+}
+
+// ---------- status ----------
+
+type Key = 'new' | 'progress' | 'rtt' | 'testing' | 'passed' | 'failed' | 'deployed' | 'resolved' | 'cancel' | 'pause' | 'other'
+
+const norm = (n: string) => n.toLowerCase().replace(/[^a-z]/g, '')
+
+const KEYS: Record<string, Key> = {
+  new: 'new',
+  inprogress: 'progress',
+  readytotest: 'rtt',
+  testing: 'testing',
+  testpassed: 'passed',
+  testfailed: 'failed',
+  deployed: 'deployed',
+  resolved: 'resolved',
+  closed: 'resolved',
+  rejected: 'cancel'
+}
+
+const keyOf = (name: string, pause: Set<string>): Key => (pause.has(norm(name)) ? 'pause' : (KEYS[norm(name)] ?? 'other'))
+
+// Urutan titik dalam alur (indeks). Tahapan ke-i = dari titik i ke titik i+1. -1 = status di luar alur tracker ini (diabaikan).
+function rankOf(kind: SlaKind, key: Key | 'assigned'): number {
+  if (key === 'new') return 0
+  if (key === 'assigned') return 1
+  if (key === 'progress') return 2
+  if (kind !== 'dev') return key === 'resolved' || key === 'deployed' ? 3 : -1
+  const dev: Partial<Record<Key, number>> = { rtt: 3, testing: 4, passed: 5, failed: 5, deployed: 6, resolved: 7 }
+  return dev[key as Key] ?? -1
+}
+
+const LABELS: Record<SlaKind, string[]> = {
+  support: ['New → Assigned', 'Assigned → In Progress', 'In Progress → Resolved/Closed'],
+  bug: ['New → Assigned', 'Assigned → In Progress', 'In Progress → Resolved/Closed'],
+  dev: [
+    'New → Assigned',
+    'Assigned → In Progress',
+    'In Progress → Ready to test',
+    'Ready to test → Testing',
+    'Testing → Test-Passed/Failed',
+    'Test-Passed → Deployed',
+    'Deployed → Resolved/Closed'
+  ]
+}
+
+// Penanggung jawab tiap tahapan (urutan sama dengan LABELS). Tahap Test-Failed → In Progress milik developer.
+const ROLES: Record<SlaKind, SlaRole[]> = {
+  support: ['assign', 'support', 'support'],
+  bug: ['assign', 'dev', 'dev'],
+  dev: ['assign', 'dev', 'dev', 'qa', 'qa', 'deploy', 'support']
+}
+
+export const ROLE_LABEL: Record<SlaRole, string> = {
+  assign: 'Penugasan',
+  dev: 'Developer',
+  qa: 'Tester/QA',
+  deploy: 'Deployment',
+  support: 'Support'
+}
+
+// ---------- kategori & batas ----------
+
+export interface SlaCategory {
+  label: string
+  // Batas tahapan utama (Support/Bug: In Progress → Resolved; Enhancement: In Progress → Ready to test). null = kategori belum bisa ditentukan.
+  limit: number | null
+  basis: string
+}
+
+const field = (issue: RmIssue, name: string) => issue.fields.find((f) => f.name.trim().toLowerCase() === name)?.value.trim() ?? ''
+
+const DEV_LIMIT = { Minor: 480, Medium: 1440, Major: 2400 } as const
+
+// "30 Menit", "1 Jam", "1,5 jam", "1 Jam 30 Menit", "2 Hari" → menit kerja. Angka tanpa satuan dianggap menit. null = tidak terbaca.
+export function parseEstimate(text: string, s?: SlaSettings): number | null {
+  const perDay = s ? windows(s).reduce((n, [a, b]) => n + (b - a), 0) : 480
+  const t = text.trim().toLowerCase()
+  if (!t) return null
+  let total = 0
+  let found = false
+  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*([a-z]*)/g)) {
+    const n = Number(m[1]!.replace(',', '.'))
+    const u = m[2] ?? ''
+    const mult = /^(hari|hr|d)/.test(u) ? perDay : /^(jam|j$|h)/.test(u) ? 60 : 1
+    total += n * mult
+    found = true
+  }
+  return found && total > 0 ? Math.round(total) : null
+}
+
+export function slaCategory(issue: RmIssue, kind: SlaKind, s: SlaSettings): SlaCategory {
+  if (kind === 'bug') return { label: 'Bug Fix', limit: 120, basis: 'Pedoman 4.2' }
+  if (kind === 'support') {
+    const kat = field(issue, 'kategori task')
+    const tipe = field(issue, 'tipe task')
+    const label = tipe || kat || 'Support'
+    // Batas In Progress → Resolved = Estimasi Waktu Pengerjaan yang diisi Support.
+    const raw = field(issue, 'estimasi waktu pengerjaan')
+    const est = parseEstimate(raw, s)
+    if (est !== null) return { label, limit: est, basis: `Estimasi pengerjaan ${raw}` }
+    // Cadangan bila estimasi kosong: 15 menit, kecuali Permintaan Tarikan Data 1 jam (Pedoman 3.1).
+    const tarik = /tarik/i.test(`${tipe} ${kat}`)
+    return { label, limit: tarik ? 60 : 15, basis: `Estimasi pengerjaan kosong, dianggap ${tarik ? '1 jam (Tarikan Data)' : '15 menit'}` }
+  }
+  const est = issue.estimatedHours
+  let size: keyof typeof DEV_LIMIT | null = null
+  let basis = ''
+  if (est !== null && est > 0) {
+    // Batas In Progress → Ready to test = Estimasi waktu yang diisi developer (jam kerja).
+    size = est < 8 ? 'Minor' : est <= 24 ? 'Medium' : 'Major'
+    return { label: `Enhancement ${size}`, limit: Math.round(est * 60), basis: `Estimasi waktu ${est} jam` }
+  } else {
+    const poin = Number(issue.points)
+    if (poin > 0 && s.poinMinorMax !== null) {
+      size = poin <= s.poinMinorMax ? 'Minor' : s.poinMediumMax !== null && poin <= s.poinMediumMax ? 'Medium' : 'Major'
+      basis = `Poin ${poin}`
+    } else basis = s.poinMinorMax === null ? 'Estimasi kosong; pemetaan Poin belum diatur' : 'Estimasi dan Poin kosong'
+  }
+  return size ? { label: `Enhancement ${size}`, limit: DEV_LIMIT[size], basis } : { label: 'Enhancement (kategori ?)', limit: null, basis }
+}
+
+// ---------- antrean satu-per-satu ----------
+
+export type Interval = [number, number]
+
+// Periode task berstatus In Progress (epoch ms) dari riwayatnya; yang masih In Progress berakhir di now.
+export function progressIntervals(issue: RmIssue, now: number): Interval[] {
+  if (!issue.log) return []
+  const st = issue.log.filter((e) => e.field === 'status')
+  let cur = st[0]?.from ?? issue.status.name
+  let since = Date.parse(issue.createdOn)
+  const out: Interval[] = []
+  for (const e of st) {
+    const t = Date.parse(e.at)
+    if (Number.isNaN(t)) continue
+    if (norm(cur) === 'inprogress' && t > since) out.push([since, t])
+    cur = e.to
+    since = t
+  }
+  if (norm(cur) === 'inprogress' && now > since) out.push([since, now])
+  return out
+}
+
+function mergeIntervals(list: Interval[]): Interval[] {
+  const sorted = [...list].sort((a, b) => a[0] - b[0])
+  const out: Interval[] = []
+  for (const [a, b] of sorted) {
+    const last = out[out.length - 1]
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b)
+    else out.push([a, b])
+  }
+  return out
+}
+
+// Untuk tiap task milik saya: periode ketika task LAIN milik saya berstatus In Progress (saya sedang sibuk).
+export function busyByIssue(issues: RmIssue[], now: number): Map<number, Interval[]> {
+  const own = issues.filter((i) => i.mine).map((i) => ({ id: i.id, spans: progressIntervals(i, now) }))
+  const map = new Map<number, Interval[]>()
+  for (const o of own) map.set(o.id, mergeIntervals(own.filter((x) => x.id !== o.id).flatMap((x) => x.spans)))
+  return map
+}
+
+// ---------- evaluasi ----------
+
+export interface SlaStage {
+  // Nomor tahapan sesuai pedoman (1-based).
+  no: number
+  label: string
+  cycle: number
+  start: string
+  // null = sedang berjalan.
+  end: string | null
+  minutes: number
+  limit: number | null
+  skipped: boolean
+  over: boolean
+  paused: boolean
+  // Sedang antre (task lain milik saya masih In Progress) dan total menit yang dikecualikan (jeda + antre).
+  queued: boolean
+  excluded: number
+  // Penanggung jawab tahapan, apakah termasuk peran saya, dan siapa yang memindahkan status penutup tahapan.
+  role: SlaRole
+  mine: boolean
+  by: string
+}
+
+// ok/warn/over/paused/queued = tahapan berjalan; met/missed = selesai tanpa/dengan pelanggaran; none = tidak ada batas yang berjalan.
+export type SlaState = 'ok' | 'warn' | 'over' | 'paused' | 'queued' | 'met' | 'missed' | 'none'
+
+export interface SlaResult {
+  kind: SlaKind
+  category: SlaCategory
+  stages: SlaStage[]
+  active: SlaStage | null
+  state: SlaState
+  // Sisa menit kerja tahapan berjalan (negatif = lewat).
+  remaining: number | null
+  breaches: number
+  // Pelanggaran pada tahapan peran saya saja.
+  myBreaches: number
+  // Tahapan berjalan termasuk peran saya.
+  activeMine: boolean
+  testFailed: number
+  assignTime: string | null
+  deployTime: string | null
+  // Created → Resolved/Closed dan Assign Time → Testing terakhir, dalam menit kerja.
+  totalMinutes: number | null
+  workMinutes: number | null
+  finished: boolean
+}
+
+interface Open {
+  no: number
+  start: number
+  cycle: number
+  paused: number
+}
+
+// groupIds: id grup/antrean tim. Penugasan ke grup belum dihitung sebagai Assign Time; yang dihitung adalah penugasan ke orang.
+// busy: periode (epoch ms) ketika task lain milik saya berstatus In Progress; dipakai bila queueOne aktif.
+export function evaluateSla(
+  issue: RmIssue,
+  log: SlaEvent[] | undefined,
+  s: SlaSettings,
+  now: number,
+  groupIds: readonly number[] = [],
+  busy: readonly Interval[] = []
+): SlaResult | null {
+  const kind = slaKind(issue.tracker)
+  const created = Date.parse(issue.createdOn)
+  if (!kind || !log || Number.isNaN(created)) return null
+
+  const pause = new Set(s.pauseStatuses.map(norm))
+  const category = slaCategory(issue, kind, s)
+  const limits: (number | null)[] = kind === 'dev' ? [10, 10, category.limit, 10, 10, 30, 10] : [10, 10, category.limit]
+  const labels = LABELS[kind]
+  const roles = ROLES[kind]
+  const mineRoles = new Set(s.myRoles)
+  const last = limits.length // rank titik akhir (Resolved/Closed)
+  const W = (a: number, b: number) => workMinutes(a, b, s)
+  const iso = (t: number) => new Date(t).toISOString()
+  // Menit antre di tahap Assigned → In Progress (indeks 1) yang beririsan dengan periode sibuk.
+  const queueOn = s.queueOne && busy.length > 0
+  const queuedMin = (no: number, a: number, b: number) => (queueOn && no === 1 ? busy.reduce((n, [x, y]) => n + W(Math.max(a, x), Math.min(b, y)), 0) : 0)
+
+  // Assign Time: saat pertama kali ditugaskan ke orang (bukan grup). Bila perubahan assignee pertama berasal dari orang, berarti sudah sejak dibuat.
+  const groups = new Set(groupIds)
+  const isPerson = (id: string) => id !== '' && !groups.has(Number(id))
+  const assigns = log.filter((e) => e.field === 'assignee')
+  let assignAt: number | null = null
+  let assignBy = issue.author
+  if (assigns.length === 0) assignAt = issue.assignedTo && !groups.has(issue.assignedTo.id) ? created : null
+  else if (isPerson(assigns[0]!.from)) assignAt = created
+  else {
+    const first = assigns.find((e) => isPerson(e.to))
+    assignAt = first ? Date.parse(first.at) : null
+    assignBy = first?.by || assignBy
+  }
+
+  const statusLog = log.filter((e) => e.field === 'status')
+  const events: { t: number; key: Key | 'assigned'; by: string }[] = [
+    { t: created, key: keyOf(statusLog[0]?.from ?? issue.status.name, pause), by: issue.author }
+  ]
+  if (assignAt !== null && !Number.isNaN(assignAt)) events.push({ t: Math.max(assignAt, created), key: 'assigned', by: assignBy })
+  for (const e of statusLog) {
+    const t = Date.parse(e.at)
+    if (!Number.isNaN(t)) events.push({ t: Math.max(t, created), key: keyOf(e.to, pause), by: e.by ?? '' })
+  }
+  events.sort((a, b) => a.t - b.t) // stabil: urutan asli dipertahankan untuk waktu yang sama
+
+  const stages: SlaStage[] = []
+  let r = 0
+  let cycle = 1
+  let failed = false
+  let testFailed = 0
+  let finished = false
+  let cancelled = false
+  let pauseAt: number | null = null
+  let resolvedAt: number | null = null
+  let lastTesting: number | null = null
+  let deployAt: number | null = null
+  let open: Open | null = { no: 0, start: created, cycle: 1, paused: 0 }
+
+  const limitOf = (no: number) => (no === 5 && failed ? null : (limits[no] ?? null))
+  const labelOf = (no: number) => (no === 5 && failed ? 'Test-Failed → In Progress' : labels[no]!)
+  const roleOf = (no: number): SlaRole => (no === 5 && failed ? 'dev' : roles[no]!)
+  const close = (t: number, by: string) => {
+    if (!open) return
+    const queued = queuedMin(open.no, open.start, t)
+    const minutes = Math.max(0, W(open.start, t) - open.paused - queued)
+    const limit = limitOf(open.no)
+    stages.push({
+      no: open.no + 1,
+      label: labelOf(open.no),
+      cycle: open.cycle,
+      start: iso(open.start),
+      end: iso(t),
+      minutes,
+      limit,
+      skipped: false,
+      over: limit !== null && minutes > limit,
+      paused: false,
+      queued: false,
+      excluded: open.paused + queued,
+      role: roleOf(open.no),
+      mine: mineRoles.has(roleOf(open.no)),
+      by
+    })
+    open = null
+  }
+  const startStage = (no: number, t: number) => {
+    open = no < last ? { no, start: t, cycle, paused: 0 } : null
+  }
+
+  for (const { t, key, by } of events) {
+    // Keluar dari status jeda: waktu jeda dikurangkan dari tahapan yang berjalan.
+    if (pauseAt !== null && key !== 'pause') {
+      if (open) open.paused += W(Math.max(pauseAt, open.start), t)
+      pauseAt = null
+    }
+    if (key === 'pause') {
+      pauseAt ??= t
+      continue
+    }
+    if (key === 'cancel') {
+      open = null
+      cancelled = true
+      continue
+    }
+    if (key === 'testing') lastTesting = t
+    if (key === 'deployed') deployAt ??= t
+    const rank = rankOf(kind, key)
+    if (rank < 0) continue
+    if (key === 'assigned' && r >= 1) continue
+
+    if (cancelled || (finished && rank < r)) {
+      // Dibuka kembali setelah Rejected/Closed.
+      cancelled = false
+      finished = false
+      resolvedAt = null
+      if (key === 'progress') cycle++
+      failed = false
+      r = rank
+      startStage(rank, t)
+    } else if (rank > r) {
+      close(t, by)
+      for (let k = r + 1; k < rank; k++) {
+        stages.push({
+          no: k + 1,
+          label: labels[k]!,
+          cycle,
+          start: iso(t),
+          end: iso(t),
+          minutes: 0,
+          limit: limits[k] ?? null,
+          skipped: true,
+          over: false,
+          paused: false,
+          queued: false,
+          excluded: 0,
+          role: roles[k]!,
+          mine: mineRoles.has(roles[k]!),
+          by
+        })
+      }
+      r = rank
+      if (key === 'failed') {
+        failed = true
+        testFailed++
+      } else if (key === 'passed') failed = false
+      if (rank === last) {
+        finished = true
+        resolvedAt = t
+        open = null
+      } else startStage(rank, t)
+    } else if (rank < r) {
+      // Mundur (mis. Test-Failed → In Progress): tahapan berjalan dibatalkan dan siklus baru dimulai.
+      open = null
+      if (key === 'progress') cycle++
+      failed = false
+      r = rank
+      startStage(rank, t)
+    } else if (key === 'failed' && !failed) {
+      failed = true
+      testFailed++
+      startStage(rank, t)
+    } else if (key === 'passed' && failed) {
+      failed = false
+      startStage(rank, t)
+    }
+  }
+
+  let active: SlaStage | null = null
+  const openNow = open as Open | null
+  if (openNow && !finished && !cancelled) {
+    const pausedNow = pauseAt !== null ? W(Math.max(pauseAt, openNow.start), now) : 0
+    const queued = queuedMin(openNow.no, openNow.start, now)
+    const minutes = Math.max(0, W(openNow.start, now) - openNow.paused - pausedNow - queued)
+    const limit = limitOf(openNow.no)
+    active = {
+      no: openNow.no + 1,
+      label: labelOf(openNow.no),
+      cycle: openNow.cycle,
+      start: iso(openNow.start),
+      end: null,
+      minutes,
+      limit,
+      skipped: false,
+      over: limit !== null && minutes > limit,
+      paused: pauseAt !== null,
+      queued: queueOn && openNow.no === 1 && busy.some(([x, y]) => x <= now && now <= y),
+      excluded: openNow.paused + pausedNow + queued,
+      role: roleOf(openNow.no),
+      mine: mineRoles.has(roleOf(openNow.no)),
+      by: ''
+    }
+    stages.push(active)
+  }
+
+  const breaches = stages.filter((x) => x.over).length
+  const myBreaches = stages.filter((x) => x.over && x.mine).length
+  let state: SlaState
+  if (active) {
+    if (active.limit === null) state = 'none'
+    else if (active.over) state = 'over'
+    else if (active.queued) state = 'queued'
+    else if (active.paused) state = 'paused'
+    else state = active.minutes >= (active.limit * s.warnPercent) / 100 ? 'warn' : 'ok'
+  } else state = finished || cancelled ? (myBreaches > 0 ? 'missed' : 'met') : 'none'
+
+  return {
+    kind,
+    category,
+    stages,
+    active,
+    state,
+    remaining: active && active.limit !== null ? active.limit - active.minutes : null,
+    breaches,
+    myBreaches,
+    activeMine: active?.mine ?? false,
+    testFailed,
+    assignTime: assignAt !== null ? iso(assignAt) : null,
+    deployTime: deployAt !== null ? iso(deployAt) : null,
+    totalMinutes: resolvedAt !== null ? W(created, resolvedAt) : null,
+    workMinutes: assignAt !== null && lastTesting !== null ? W(assignAt, lastTesting) : null,
+    finished: finished || cancelled
+  }
+}
+
+// Teks singkat untuk badge tabel.
+export function slaBadge(r: SlaResult, s?: SlaSettings): { text: string; cls: string; title: string } {
+  const a = r.active
+  const others = r.breaches - r.myBreaches
+  const base = a ? `Tahap ${a.no}: ${a.label}${a.cycle > 1 ? ` (siklus ${a.cycle})` : ''} · PIC ${ROLE_LABEL[a.role]} · ${r.category.label}` : r.category.label
+  const title = others > 0 ? `${base} · ${others} pelanggaran tim lain` : base
+  // Tahapan berjalan milik tim lain: ditampilkan netral dengan nama perannya.
+  if (a && !a.mine && a.limit !== null && r.state !== 'none') {
+    const left = r.remaining ?? 0
+    return { text: `${ROLE_LABEL[a.role]} · ${left < 0 ? `lewat ${fmtMinutes(-left, s)}` : `sisa ${fmtMinutes(left, s)}`}`, cls: 'badge-colo', title }
+  }
+  switch (r.state) {
+    case 'over':
+      return { text: `Lewat ${fmtMinutes(-(r.remaining ?? 0), s)}`, cls: 'badge-bad', title }
+    case 'warn':
+      return { text: `Sisa ${fmtMinutes(r.remaining ?? 0, s)}`, cls: 'badge-warn', title }
+    case 'ok':
+      return { text: `Sisa ${fmtMinutes(r.remaining ?? 0, s)}`, cls: 'badge-ok', title }
+    case 'paused':
+      return { text: `Jeda · sisa ${fmtMinutes(r.remaining ?? 0, s)}`, cls: 'badge-version', title }
+    case 'queued':
+      return { text: `Antre · sisa ${fmtMinutes(r.remaining ?? 0, s)}`, cls: 'badge-version', title: `${title} · menunggu task lain selesai In Progress` }
+    case 'met':
+      return { text: 'Tercapai', cls: 'badge-ok', title }
+    case 'missed':
+      return { text: `${r.myBreaches} pelanggaran`, cls: 'badge-bad', title }
+    default:
+      return {
+        text: r.myBreaches > 0 ? `${r.myBreaches} pelanggaran` : '-',
+        cls: r.myBreaches > 0 ? 'badge-bad' : 'badge-colo',
+        title: a ? `${title} · tanpa batas` : title
+      }
+  }
+}
+
+// Notifikasi SLA untuk task giliran saya pada tahapan peran saya: sekali saat hampir habis dan sekali saat lewat, per tahapan/siklus.
+export function slaEvents(
+  issues: RmIssue[],
+  s: RedmineSettings,
+  now: number,
+  notified: Record<string, string>,
+  groupIds: readonly number[] = []
+): NotifyEvent[] {
+  if (!s.sla.enabled || !s.sla.notify) return []
+  const busy = busyByIssue(issues, now)
+  const out: NotifyEvent[] = []
+  for (const i of issues) {
+    if (i.closed || bucketOf(i, s) !== 'mine') continue
+    const r = evaluateSla(i, i.log, s.sla, now, groupIds, busy.get(i.id))
+    const a = r?.active
+    if (!r || !a || !a.mine || a.limit === null || (r.state !== 'over' && r.state !== 'warn')) continue
+    const key = `sla-${r.state}:${i.id}:${a.no}:${a.start}`
+    if (key in notified) continue
+    const over = r.state === 'over'
+    out.push({
+      key,
+      issueId: i.id,
+      kind: 'sla',
+      title: over ? `⚠ SLA terlewati: ${a.label}` : `SLA hampir habis: ${a.label}`,
+      body: `#${i.id} · ${i.projectName} — ${over ? 'lewat' : 'sisa'} ${fmtMinutes(Math.abs(r.remaining ?? 0), s.sla)} (batas ${fmtMinutes(a.limit, s.sla)}) — ${i.subject.slice(0, 120)}`,
+      urgent: over
+    })
+  }
+  return out
+}

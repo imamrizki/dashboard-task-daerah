@@ -2,7 +2,8 @@ import { RefreshCw, Settings, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Bucket } from '../../shared/redmine'
 import { productName, statusRank } from '../../shared/redmine'
-import { deploysOn, inDateRange, sortRows, sumPoints, type TaskRow } from '../lib/tasks'
+import { slaBadge, slaKind } from '../../shared/sla'
+import { deploysOn, inDateRange, slaBreached, slaOver, slaWarn, sortRows, sumPoints, type TaskRow } from '../lib/tasks'
 import { useTaskRows, useToday } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
 
@@ -17,11 +18,29 @@ const fmtDate = (iso: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: '
 const fmtDue = (d: string | null) => (d ? d.split('-').reverse().join('/') : '-')
 const hasDeploy = (r: TaskRow) => r.issue.deployDate.trim() !== ''
 // Jam deploy: "16:00" dipotong dari "16:00:00"; teks lain (mis. "Bebas") ditampilkan apa adanya.
-const fmtTime = (t: string) => (/^d{1,2}:d{2}/.test(t) ? t.slice(0, 5) : t.trim())
-const deployKey = (r: TaskRow) => `${r.issue.deployDate} ${/^d{1,2}:d{2}/.test(r.issue.deployTime) ? r.issue.deployTime.padStart(5, '0') : '99:99'}`
+const fmtTime = (t: string) => (/^\d{1,2}:\d{2}/.test(t) ? t.slice(0, 5) : t.trim())
+const deployKey = (r: TaskRow) => `${r.issue.deployDate} ${/^\d{1,2}:\d{2}/.test(r.issue.deployTime) ? r.issue.deployTime.padStart(5, '0') : '99:99'}`
 
 // Warna badge tracker: Bug Fix merah, Support kuning, lainnya (Enhancement dst.) hijau.
 const trackerClass = (t: string) => (/bug/i.test(t) ? 'badge-bad' : /support/i.test(t) ? 'badge-warn' : 'badge-ok')
+
+function slaCell(r: TaskRow, s: Parameters<typeof slaBadge>[1]) {
+  if (!r.sla)
+    return (
+      <span
+        className="muted"
+        title={!slaKind(r.issue.tracker) ? 'Tracker tidak diatur pedoman SLA' : 'Riwayat status belum diambil (menyusul di sinkron berikutnya)'}
+      >
+        -
+      </span>
+    )
+  const b = slaBadge(r.sla, s)
+  return (
+    <span className={`badge ${b.cls}`} title={b.title}>
+      {b.text}
+    </span>
+  )
+}
 
 function Kpi({ title, value, sub, color }: { title: string; value: number | string; sub: string; color: string }) {
   return (
@@ -64,8 +83,14 @@ export function TasksView() {
   // Hanya di tab Tugas Saya: task yang Tanggal Deploy-nya terisi.
   const [deployOnly, setDeployOnly] = useState(false)
   const deployMode = deployOnly && bucket === 'mine'
+  // Semua tab: hanya task yang melanggar SLA (sama dengan angka kartu Lewat SLA).
+  const [slaChip, setSlaOnly] = useState(false)
+  const slaOnly = slaChip && !!settings?.sla.enabled
 
-  const inBucket = useMemo(() => (deployMode ? byBucket[bucket].filter(hasDeploy) : byBucket[bucket]), [byBucket, bucket, deployMode])
+  const inBucket = useMemo(
+    () => byBucket[bucket].filter((r) => (!deployMode || hasDeploy(r)) && (!slaOnly || slaBreached(r))),
+    [byBucket, bucket, deployMode, slaOnly]
+  )
 
   // Status yang ada di kelompok ini, urut sesuai alur kerja (New → ... → Closed), lengkap dengan jumlahnya.
   const statuses = useMemo(() => {
@@ -83,6 +108,10 @@ export function TasksView() {
       .map((g) => (deployMode ? { ...g, rows: [...g.rows].sort((a, b) => deployKey(a).localeCompare(deployKey(b))) } : g))
   }, [inBucket, statuses, statusFilter, deployMode])
   const deployCount = byBucket.mine.filter(hasDeploy).length
+  // Kartu dan tag Lewat SLA mengikuti tab aktif agar angkanya sama dengan isi tabel.
+  const tabRows = byBucket[bucket]
+  const slaCount = tabRows.filter(slaBreached).length
+  const slaSettings = settings?.sla
   const shownCount = groups.reduce((n, g) => n + g.count, 0)
 
   if (!settings) return <div className="center">Memuat…</div>
@@ -103,9 +132,19 @@ export function TasksView() {
 
   const mine = byBucket.mine
   const deploys = deploysOn(filtered, today)
-  const nextDeploy = deploys.map((r) => r.issue.deployTime).filter((t) => /^\d{1,2}:\d{2}/.test(t)).sort()[0]
-  const overdue = mine.filter((r) => r.overdue).length
+  const nextDeploy = deploys
+    .map((r) => r.issue.deployTime)
+    .filter((t) => /^\d{1,2}:\d{2}/.test(t))
+    .sort()[0]
   const dueToday = mine.filter((r) => r.dueToday).length
+  const slaOverCount = tabRows.filter(slaOver).length
+  const slaWarnCount = tabRows.filter(slaWarn).length
+  const tabLabel = BUCKETS.find((b) => b.id === bucket)?.label ?? ''
+  // Poin semua task milik saya (bukan antrean grup, bukan Bug Fix) yang lolos filter: selesai = Deployed/Closed, sisanya masih diproses.
+  const myRows = filtered.filter((r) => r.issue.mine && !/bug/i.test(r.issue.tracker))
+  const donePoints = sumPoints(myRows.filter((r) => r.bucket === 'done'))
+  const totalPoints = sumPoints(myRows)
+  const pointsTitle = !from && !to ? 'Poin · semua tanggal' : from === to ? (from === today ? 'Poin hari ini' : `Poin ${fmtDue(from)}`) : 'Poin periode'
 
   return (
     <>
@@ -117,10 +156,24 @@ export function TasksView() {
       )}
 
       <section className="toolbar task-filters">
-        <input className="search" type="search" placeholder="Cari nomor, subject, proyek, status…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Cari task" />
+        <input
+          className="search"
+          type="search"
+          placeholder="Cari nomor, subject, proyek, status…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Cari task"
+        />
         <div className="segmented" role="tablist" aria-label="Kelompok task">
           {BUCKETS.map((b) => (
-            <button key={b.id} role="tab" aria-selected={bucket === b.id} className={bucket === b.id ? 'active' : ''} title={b.hint} onClick={() => setBucket(b.id)}>
+            <button
+              key={b.id}
+              role="tab"
+              aria-selected={bucket === b.id}
+              className={bucket === b.id ? 'active' : ''}
+              title={b.hint}
+              onClick={() => setBucket(b.id)}
+            >
               {b.label} ({byBucket[b.id].length})
             </button>
           ))}
@@ -143,7 +196,14 @@ export function TasksView() {
 
       <section className="kpi-grid">
         <Kpi title="Tugas Saya" value={mine.length} sub="Perlu tindakan Anda" color="var(--accent-blue)" />
-        <Kpi title="Lewat jatuh tempo" value={overdue} sub="Hanya task giliran saya" color="var(--err-text)" />
+        {settings.sla.enabled && (
+          <Kpi
+            title={`Lewat SLA · ${tabLabel}`}
+            value={slaCount}
+            sub={`${slaOverCount} tahap berjalan lewat · ${slaWarnCount} hampir habis`}
+            color="var(--err-text)"
+          />
+        )}
         <Kpi title="Jatuh tempo hari ini" value={dueToday} sub="Belum Ready to test" color="var(--accent-amber)" />
         <Kpi
           title="Jadwal deploy"
@@ -151,9 +211,13 @@ export function TasksView() {
           sub={deploys.length === 0 ? 'Tidak ada jadwal hari ini' : nextDeploy ? `Hari ini · terdekat ${nextDeploy.slice(0, 5)}` : 'Hari ini · jam bebas'}
           color="var(--accent-purple)"
         />
-        <Kpi title="Poin aktif" value={sumPoints(mine)} sub="Total Poin task giliran saya" color="var(--accent-green)" />
+        <Kpi
+          title={pointsTitle}
+          value={totalPoints}
+          sub={`Selesai ${donePoints} · proses ${totalPoints - donePoints} · ${myRows.length} task`}
+          color="var(--accent-green)"
+        />
       </section>
-
 
       {areaKey && (
         <div className="chips">
@@ -166,7 +230,7 @@ export function TasksView() {
         </div>
       )}
 
-      {(statuses.length > 0 || deployMode) && (
+      {(statuses.length > 0 || deployMode || slaOnly) && (
         <div className="status-chips" role="group" aria-label="Filter status">
           <button className={`chip-btn ${statusFilter === null ? 'active' : ''}`} onClick={() => setStatusFilter(null)}>
             Semua ({inBucket.length})
@@ -181,8 +245,22 @@ export function TasksView() {
               Jadwal Deploy ({deployCount})
             </button>
           )}
+          {settings.sla.enabled && (
+            <button
+              className={`chip-btn ${slaOnly ? 'active' : ''}`}
+              aria-pressed={slaOnly}
+              title="Task dengan minimal satu tahapan melebihi batas SLA"
+              onClick={() => setSlaOnly(!slaOnly)}
+            >
+              Lewat SLA ({slaCount})
+            </button>
+          )}
           {statuses.map(([name, count]) => (
-            <button key={name} className={`chip-btn ${statusFilter === name ? 'active' : ''}`} onClick={() => setStatusFilter(statusFilter === name ? null : name)}>
+            <button
+              key={name}
+              className={`chip-btn ${statusFilter === name ? 'active' : ''}`}
+              onClick={() => setStatusFilter(statusFilter === name ? null : name)}
+            >
               {name} ({count})
             </button>
           ))}
@@ -204,6 +282,7 @@ export function TasksView() {
                 <th>Subject</th>
                 <th>Produk</th>
                 <th>Status</th>
+                {settings.sla.enabled && <th>SLA</th>}
                 <th>Prioritas</th>
                 <th>Due</th>
                 {deployMode && <th>Deploy</th>}
@@ -212,44 +291,51 @@ export function TasksView() {
               </tr>
             </thead>
             {groups.map((g) => (
-            <tbody key={g.name}>
-              <tr className="group-row">
-                <td colSpan={deployMode ? 11 : 10}>
-                  <span className="badge badge-version">{g.name}</span> <span className="muted small">{g.count} task</span>
-                </td>
-              </tr>
-              {g.rows.map((r) => {
-                const i = r.issue
-                return (
-                  <tr key={i.id} className="clickable" onClick={() => openTask(i.id)}>
-                    <td className="mono">{i.id}</td>
-                    <td>
-                      {i.projectName}
-                      {!r.area && <span className="badge badge-warn" title="Belum terpetakan ke daerah">?</span>}
-                    </td>
-                    <td className="nowrap">
-                      <span className={`badge ${trackerClass(i.tracker)}`}>{i.tracker || '-'}</span>
-                    </td>
-                    <td className="subject" title={i.subject}>{i.subject}</td>
-                    <td>{productName(i.product) || '-'}</td>
-                    <td>
-                      <span className="badge badge-version">{i.status.name}</span>
-                    </td>
-                    <td>
-                      <span className={`badge ${/^(urgent|immediate)$/i.test(i.priority.name) ? 'badge-bad' : 'badge-colo'}`}>{i.priority.name}</span>
-                    </td>
-                    <td className={r.overdue ? 'due-over' : r.dueToday ? 'due-today' : ''}>{fmtDue(i.dueDate)}</td>
-                    {deployMode && (
-                      <td className="mono" title="Tanggal dan jam deploy">
-                        {fmtDue(i.deployDate)} {fmtTime(i.deployTime)}
+              <tbody key={g.name}>
+                <tr className="group-row">
+                  <td colSpan={10 + (deployMode ? 1 : 0) + (settings.sla.enabled ? 1 : 0)}>
+                    <span className="badge badge-version">{g.name}</span> <span className="muted small">{g.count} task</span>
+                  </td>
+                </tr>
+                {g.rows.map((r) => {
+                  const i = r.issue
+                  return (
+                    <tr key={i.id} className="clickable" onClick={() => openTask(i.id)}>
+                      <td className="mono">{i.id}</td>
+                      <td>
+                        {i.projectName}
+                        {!r.area && (
+                          <span className="badge badge-warn" title="Belum terpetakan ke daerah">
+                            ?
+                          </span>
+                        )}
                       </td>
-                    )}
-                    <td>{i.doneRatio}</td>
-                    <td>{i.points || '-'}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
+                      <td className="nowrap">
+                        <span className={`badge ${trackerClass(i.tracker)}`}>{i.tracker || '-'}</span>
+                      </td>
+                      <td className="subject" title={i.subject}>
+                        {i.subject}
+                      </td>
+                      <td>{productName(i.product) || '-'}</td>
+                      <td>
+                        <span className="badge badge-version">{i.status.name}</span>
+                      </td>
+                      {settings.sla.enabled && <td className="nowrap">{slaCell(r, slaSettings)}</td>}
+                      <td>
+                        <span className={`badge ${/^(urgent|immediate)$/i.test(i.priority.name) ? 'badge-bad' : 'badge-colo'}`}>{i.priority.name}</span>
+                      </td>
+                      <td className={r.overdue ? 'due-over' : r.dueToday ? 'due-today' : ''}>{fmtDue(i.dueDate)}</td>
+                      {deployMode && (
+                        <td className="mono" title="Tanggal dan jam deploy">
+                          {fmtDue(i.deployDate)} {fmtTime(i.deployTime)}
+                        </td>
+                      )}
+                      <td>{i.doneRatio}</td>
+                      <td>{i.points || '-'}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
             ))}
           </table>
         </div>

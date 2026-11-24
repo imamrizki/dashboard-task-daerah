@@ -8,6 +8,7 @@ import { useRm } from '../rmStore'
 import { useStore } from '../store'
 import { Attachments } from './Attachments'
 import { Linkify } from './Linkify'
+import { SlaPanel } from './SlaPanel'
 import { TaskEditForm } from './TaskEditForm'
 
 const fmtTime = (iso: string) =>
@@ -180,7 +181,7 @@ export function TaskDetail({ id }: { id: number }) {
                   {fieldsShown.map((f) => (
                     <div key={f.id}>
                       <dt>{f.name}</dt>
-                      <dd>{/^d{4}-d{2}-d{2}$/.test(f.value) ? fmtDay(f.value) : f.value}</dd>
+                      <dd>{/^\d{4}-\d{2}-\d{2}$/.test(f.value) ? fmtDay(f.value) : f.value}</dd>
                     </div>
                   ))}
                 </dl>
@@ -197,6 +198,8 @@ export function TaskDetail({ id }: { id: number }) {
               {detail && <RelatedList title="Related issues" items={detail.related ?? []} onOpen={closeTask} />}
             </section>
           )}
+
+          {detail && <SlaPanel detail={detail} />}
 
           {detail && <Attachments items={detail.attachments} />}
 

@@ -1,6 +1,14 @@
 // Klien REST Redmine: header X-Redmine-API-Key, redirect tidak diikuti, tanpa credential di URL.
-import type { RedmineUpdate, RmAttachment, RmFieldDef, RmIssue, RmIssueMeta, RmJournal, RmOption, RmRelated, RmStatus } from '../../shared/types'
-import { buildRelated, normalizeAttachments, normalizeIssue, normalizeJournals, normalizeRelations, normalizeStatuses } from '../../shared/redmine'
+import type { RedmineUpdate, RmAttachment, RmFieldDef, RmIssue, RmIssueMeta, RmJournal, RmOption, RmRelated, RmStatus, SlaEvent } from '../../shared/types'
+import {
+  buildRelated,
+  normalizeAttachments,
+  normalizeIssue,
+  normalizeJournals,
+  normalizeLog,
+  normalizeRelations,
+  normalizeStatuses
+} from '../../shared/redmine'
 import { AppError } from './errors'
 
 export interface RmConfig {
@@ -62,12 +70,14 @@ async function request(cfg: RmConfig, fetchFn: FetchFn, method: 'GET' | 'PUT' | 
   return json
 }
 
-export async function getCurrentUser(cfg: RmConfig, fetchFn: FetchFn): Promise<{ id: number; login: string; name: string }> {
-  const json = (await request(cfg, fetchFn, 'GET', '/users/current.json')) as { user?: Record<string, unknown> } | null
+// groups: id grup tempat pengguna menjadi anggota (untuk membedakan penugasan ke grup/antrean dari penugasan ke orang).
+export async function getCurrentUser(cfg: RmConfig, fetchFn: FetchFn): Promise<{ id: number; login: string; name: string; groups: number[] }> {
+  const json = (await request(cfg, fetchFn, 'GET', '/users/current.json', { include: 'groups' })) as { user?: Record<string, unknown> } | null
   const u = json?.user
   if (!u || typeof u.id !== 'number') throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat data pengguna.')
   const name = `${typeof u.firstname === 'string' ? u.firstname : ''} ${typeof u.lastname === 'string' ? u.lastname : ''}`.replace(/\s+/g, ' ').trim()
-  return { id: u.id, login: typeof u.login === 'string' ? u.login : '', name: name || String(u.login ?? '') }
+  const groups = Array.isArray(u.groups) ? u.groups.map((g) => (g as { id?: unknown })?.id).filter((id): id is number => typeof id === 'number') : []
+  return { id: u.id, login: typeof u.login === 'string' ? u.login : '', name: name || String(u.login ?? ''), groups }
 }
 
 export async function listStatuses(cfg: RmConfig, fetchFn: FetchFn): Promise<RmStatus[]> {
@@ -119,9 +129,17 @@ export async function listMyClosedIssues(cfg: RmConfig, fetchFn: FetchFn, meId: 
   return out
 }
 
+// Riwayat status/assignee satu task untuk SLA (permintaan ringan, tanpa lampiran/relasi).
+export async function getIssueLog(cfg: RmConfig, fetchFn: FetchFn, id: number, statuses: RmStatus[]): Promise<SlaEvent[]> {
+  const json = (await request(cfg, fetchFn, 'GET', `/issues/${id}.json`, { include: 'journals' })) as { issue?: { journals?: unknown } } | null
+  if (!json?.issue) throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat task.')
+  return normalizeLog(json.issue.journals, statuses)
+}
+
 export interface IssueDetailRaw {
   issue: RmIssue
   journals: RmJournal[]
+  log: SlaEvent[]
   allowedStatuses: RmStatus[]
   attachments: RmAttachment[]
   related: RmRelated[]
@@ -157,6 +175,7 @@ export async function getIssue(cfg: RmConfig, fetchFn: FetchFn, id: number, meId
   return {
     issue,
     journals: normalizeJournals(raw.journals, statuses),
+    log: normalizeLog(raw.journals, statuses),
     allowedStatuses: normalizeStatuses({ issue_statuses: raw.allowed_statuses }),
     attachments: normalizeAttachments(raw.attachments),
     related: buildRelated(rels, summary, statuses),
