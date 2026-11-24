@@ -1,4 +1,4 @@
-import { FileDown, ListChecks, Moon, RefreshCw, Server, Settings, Sun } from 'lucide-react'
+import { FileDown, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import type { ServerItem } from '../shared/types'
 import { isReadyEntry } from './lib/hosts'
@@ -7,7 +7,9 @@ import { FileManager } from './components/FileManager'
 import { PromptDialog } from './components/PromptDialog'
 import { TerminalDialog } from './components/TerminalDialog'
 import { UnlockDialog } from './components/UnlockDialog'
-import { VaultButton } from './components/VaultButton'
+import { HomeView } from './components/HomeView'
+import { Sidebar } from './components/Sidebar'
+import { SlaReportView } from './components/SlaReportView'
 import { KpiGrid } from './components/KpiGrid'
 import { SettingsModal } from './components/SettingsModal'
 import { StatsView } from './components/StatsView'
@@ -18,16 +20,23 @@ import { TasksView } from './components/TasksView'
 import { Toolbar } from './components/Toolbar'
 import { toCsv } from './lib/csv'
 import { computeKpis, filterItems, groupByProduct } from './lib/data'
-import { countByKey } from './lib/tasks'
+import { countByKey, slaOver } from './lib/tasks'
 import { useTaskRows } from './lib/useTaskRows'
 import { useRm } from './rmStore'
 import { useStore } from './store'
 
+const PAGES = {
+  home: { title: 'Dashboard', sub: 'Ringkasan task, SLA, server, dan vault' },
+  servers: { title: 'Server', sub: 'Katalog koneksi database & server SSH per produk' },
+  tasks: { title: 'Tugas', sub: 'Tugas Redmine dan pemantauan SLA' },
+  report: { title: 'Laporan SLA', sub: 'Laporan per daerah sesuai Pedoman SLA Tim Produksi V-TAX' }
+} as const
+
 const fmtDate = (iso: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 
 export function App() {
-  const { ready, settings, dataset, syncing, syncError, filters, view, theme, vault, entries, unlockOpen, fm } = useStore()
-  const { init, sync, openSettings, resetFilters, toggleTheme, exportCsv, refreshVault } = useStore.getState()
+  const { ready, settings, dataset, syncing, syncError, filters, view, vault, entries, unlockOpen, fm } = useStore()
+  const { init, sync, resetFilters, exportCsv, refreshVault } = useStore.getState()
 
   const rm = useRm()
   const taskRows = useTaskRows()
@@ -50,13 +59,10 @@ export function App() {
 
   const items = useMemo(() => dataset?.items ?? [], [dataset])
   const kpis = useMemo(() => computeKpis(items), [items])
-  const isReady = useMemo(
-    () => (vault?.unlocked ? (i: ServerItem) => !!i.hostId && isReadyEntry(entries[i.hostId]) : undefined),
-    [vault?.unlocked, entries]
-  )
+  const isReady = useMemo(() => (vault?.unlocked ? (i: ServerItem) => !!i.hostId && isReadyEntry(entries[i.hostId]) : undefined), [vault?.unlocked, entries])
   const filtered = useMemo(() => filterItems(items, filters, isReady), [items, filters, isReady])
   const myOpen = useMemo(() => taskRows.filter((r) => r.bucket === 'mine'), [taskRows])
-  const myOverdue = myOpen.filter((r) => r.overdue).length
+  const myAlert = myOpen.some((r) => r.overdue || slaOver(r))
   const groups = useMemo(() => groupByProduct(filtered), [filtered])
 
   // Tinggi header (bisa membungkus baris) dipakai filter task agar menempel tepat di bawahnya saat scroll.
@@ -68,36 +74,23 @@ export function App() {
     const ro = new ResizeObserver(set)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [ready, settings])
+  }, [ready, settings, rm.mode])
 
   if (!ready || !settings) return <div className="center">Memuat…</div>
 
+  const page = PAGES[rm.mode]
+
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-icon">D</div>
-          <div>
-            <h1>Dashboard Akses Daerah &amp; Server</h1>
-            <p className="muted">Katalog koneksi database &amp; server SSH per produk</p>
-          </div>
-        </div>
-        <div className="header-actions">
-          <div className="segmented" role="tablist" aria-label="Menu utama">
-            <button role="tab" aria-selected={rm.mode === 'servers'} className={rm.mode === 'servers' ? 'active' : ''} onClick={() => rm.setMode('servers')}>
-              <Server /> Server
-            </button>
-            <button role="tab" aria-selected={rm.mode === 'tasks'} className={rm.mode === 'tasks' ? 'active' : ''} onClick={() => rm.setMode('tasks')}>
-              <ListChecks /> Task
-              {rm.state?.configured && (
-                <span className={`tab-badge ${myOverdue > 0 ? 'bad' : ''}`} title={myOverdue > 0 ? `${myOverdue} lewat jatuh tempo` : 'Task giliran saya'}>
-                  {myOpen.length}
-                </span>
-              )}
-            </button>
+    <div className={`shell ${rm.navCollapsed ? 'nav-collapsed' : ''}`}>
+      <Sidebar taskCount={rm.state?.configured ? myOpen.length : null} taskAlert={myAlert} />
+      <main className="app">
+        <header className="topbar">
+          <div className="page-title">
+            <h1>{page.title}</h1>
+            <p className="muted">{page.sub}</p>
           </div>
           {rm.mode === 'servers' && (
-            <>
+            <div className="header-actions">
               <span className="muted small">{dataset ? `Terakhir sinkron: ${fmtDate(dataset.syncedAt)}` : 'Belum pernah sinkron'}</span>
               <button onClick={() => void sync()} disabled={syncing}>
                 <RefreshCw className={syncing ? 'spin' : ''} />
@@ -106,50 +99,47 @@ export function App() {
               <button onClick={() => void exportCsv(toCsv(groups))} disabled={filtered.length === 0} title="Ekspor daftar yang sedang tampil">
                 <FileDown /> Export CSV
               </button>
-            </>
-          )}
-          <VaultButton />
-          <button onClick={toggleTheme} title="Ganti mode gelap / terang">
-            {theme === 'dark' ? <Sun /> : <Moon />} Mode
-          </button>
-          <button onClick={() => openSettings(true, rm.mode === 'tasks' ? 'task' : 'server')}>
-            <Settings /> Pengaturan
-          </button>
-        </div>
-      </header>
-
-      {rm.mode === 'servers' && syncError && !dataset && (
-        <div className="notice err" role="alert">
-          {syncError.message}
-        </div>
-      )}
-
-      {rm.mode === 'tasks' ? (
-        <TasksView />
-      ) : items.length === 0 ? (
-        <div className="empty">
-          <h3>{syncing ? 'Mengambil data…' : 'Belum ada data'}</h3>
-          {!syncing && <p className="muted">Atur endpoint dan credential di Pengaturan, lalu sinkron.</p>}
-        </div>
-      ) : (
-        <>
-          <KpiGrid kpis={kpis} />
-          <Toolbar items={items} filtered={filtered} />
-          {filtered.length === 0 ? (
-            <div className="empty">
-              <h3>Tidak ada data ditemukan</h3>
-              <p className="muted">Sesuaikan kata kunci pencarian atau reset filter.</p>
-              <button onClick={resetFilters}>Reset filter</button>
             </div>
-          ) : view === 'cards' ? (
-            <CardsView groups={groups} />
-          ) : view === 'table' ? (
-            <TableView groups={groups} />
-          ) : (
-            <StatsView items={filtered} />
           )}
-        </>
-      )}
+        </header>
+
+        {rm.mode === 'servers' && syncError && !dataset && (
+          <div className="notice err" role="alert">
+            {syncError.message}
+          </div>
+        )}
+
+        {rm.mode === 'home' ? (
+          <HomeView />
+        ) : rm.mode === 'tasks' ? (
+          <TasksView />
+        ) : rm.mode === 'report' ? (
+          <SlaReportView />
+        ) : items.length === 0 ? (
+          <div className="empty">
+            <h3>{syncing ? 'Mengambil data…' : 'Belum ada data'}</h3>
+            {!syncing && <p className="muted">Atur endpoint dan credential di Pengaturan, lalu sinkron.</p>}
+          </div>
+        ) : (
+          <>
+            <KpiGrid kpis={kpis} />
+            <Toolbar items={items} filtered={filtered} />
+            {filtered.length === 0 ? (
+              <div className="empty">
+                <h3>Tidak ada data ditemukan</h3>
+                <p className="muted">Sesuaikan kata kunci pencarian atau reset filter.</p>
+                <button onClick={resetFilters}>Reset filter</button>
+              </div>
+            ) : view === 'cards' ? (
+              <CardsView groups={groups} />
+            ) : view === 'table' ? (
+              <TableView groups={groups} />
+            ) : (
+              <StatsView items={filtered} />
+            )}
+          </>
+        )}
+      </main>
 
       <SettingsModal />
       {rm.detailId !== null && <TaskDetail key={rm.detailId} id={rm.detailId} />}

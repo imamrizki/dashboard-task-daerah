@@ -121,6 +121,76 @@ describe('evaluateSla', () => {
     expect(r.assignTime).toBe(iso(23, 9, 5))
   })
 
+  it('Bug Fix: tahap 3 berakhir saat Ready to test, Resolved sesudahnya hanya untuk Total Waktu (#145557)', () => {
+    const log = [
+      asg(24, 8, 51, '149', '248'),
+      st(24, 8, 52, 'New', 'In Progress', 'Imam'),
+      st(24, 10, 2, 'In Progress', 'Ready to test', 'Imam'),
+      st(24, 10, 3, 'Ready to test', 'Testing', 'QA'),
+      st(24, 10, 9, 'Testing', 'Test-Passed', 'QA'),
+      st(24, 14, 34, 'Test-Passed', 'Resolved', 'Imam')
+    ]
+    const i = issue({ tracker: 'Bug Fix', createdOn: iso(24, 8, 46), status: { id: 3, name: 'Resolved' } })
+    const r = evaluateSla(i, log, S, at(24, 15), [248])!
+    expect(r.stages.map((x) => [x.no, Math.round(x.minutes), x.over, x.by])).toEqual([
+      [1, 5, false, 'Lead'],
+      [2, 1, false, 'Imam'],
+      [3, 70, false, 'Imam']
+    ])
+    expect(r).toMatchObject({ state: 'met', breaches: 0, active: null })
+    // Total Waktu tetap sampai Resolved: 08:46 → 14:34 dikurangi istirahat = 288 menit.
+    expect(r.totalMinutes).toBe(288)
+
+    // Gagal tes lalu dikerjakan ulang: siklus baru tahap 3, Test Failed tercatat.
+    const again = evaluateSla(
+      { ...i, status: { id: 2, name: 'In Progress' } },
+      [...log.slice(0, 4), st(24, 10, 9, 'Testing', 'Test-Failed', 'QA'), st(24, 10, 20, 'Test-Failed', 'In Progress', 'Imam')],
+      S,
+      at(24, 10, 50),
+      [248]
+    )!
+    expect(again.testFailed).toBe(1)
+    expect(again.active).toMatchObject({ no: 3, cycle: 2, minutes: 30 })
+    expect(again.state).toBe('ok')
+  })
+
+  it('Test-Passed → Deployed dihitung dari jadwal deploy (Tanggal + Jam Deploy)', () => {
+    const base = issue({ tracker: 'Enhancement', estimatedHours: 4, status: { id: 11, name: 'Test-Passed' }, assignedTo: { id: 5, name: 'x' } })
+    const log = [
+      st(24, 8, 21, 'New', 'In Progress'),
+      st(24, 11, 26, 'In Progress', 'Ready to test'),
+      st(24, 11, 32, 'Ready to test', 'Testing', 'QA'),
+      st(24, 11, 49, 'Testing', 'Test-Passed', 'QA')
+    ]
+    const sched = { ...base, deployDate: '2026-11-24', deployTime: '16:00:00' }
+    // Sebelum jadwal: terjadwal, belum dihitung.
+    const wait = evaluateSla(sched, log, S, at(24, 14))!
+    expect(wait.state).toBe('scheduled')
+    expect(wait.active).toMatchObject({ no: 6, minutes: 0, limit: 30, scheduled: iso(24, 16), role: 'deploy', mine: true })
+    expect(slaBadge(wait, S).text).toBe('Jadwal deploy 24/11 16:00')
+    // Sesudah jadwal: 30 menit sejak 16:00.
+    expect(evaluateSla(sched, log, S, at(24, 16, 20))).toMatchObject({ state: 'ok', remaining: 10 })
+    expect(evaluateSla(sched, log, S, at(24, 16, 26))).toMatchObject({ state: 'warn', remaining: 4 })
+    expect(evaluateSla(sched, log, S, at(24, 16, 45))).toMatchObject({ state: 'over', remaining: -15 })
+    // Deploy tepat waktu: tahap 6 = 10 menit.
+    const done = evaluateSla(
+      { ...sched, status: { id: 13, name: 'Deployed' } },
+      [...log, st(24, 16, 10, 'Test-Passed', 'Deployed', 'Imam')],
+      S,
+      at(24, 16, 30)
+    )!
+    expect(done.stages.find((x) => x.no === 6)).toMatchObject({ minutes: 10, over: false, start: iso(24, 16) })
+
+    // Jam "Bebas": batas sampai akhir jam kerja di tanggal deploy (11:49 → 17:00 = 251 menit kerja).
+    const bebas = evaluateSla({ ...base, deployDate: '2026-11-24', deployTime: 'Bebas' }, log, S, at(24, 15))!
+    expect(bebas.active).toMatchObject({ no: 6, limit: 251, scheduled: null })
+    expect(bebas.state).toBe('ok')
+    // Tanggal deploy besok: menunggu sampai jam kerja dimulai.
+    expect(evaluateSla({ ...base, deployDate: '2026-11-25', deployTime: '' }, log, S, at(24, 15))).toMatchObject({ state: 'scheduled' })
+    // Tanpa jadwal: seperti pedoman, 30 menit sejak Test-Passed.
+    expect(evaluateSla(base, log, S, at(24, 13, 30))).toMatchObject({ state: 'over' })
+  })
+
   it('Bug Fix lewat 120 menit', () => {
     const r = evaluateSla(
       issue({ tracker: 'Bug Fix', status: { id: 3, name: 'Resolved' } }),
@@ -193,7 +263,7 @@ describe('evaluateSla', () => {
       st(23, 15, 0, 'Ready to test', 'Testing', 'Tester'),
       st(23, 15, 5, 'Testing', 'Test-Passed', 'Tester')
     ]
-    const r = evaluateSla(i, log, S, at(24, 9))!
+    const r = evaluateSla(i, log, { ...S, myRoles: ['dev'] }, at(24, 9))!
     expect(r.stages.map((x) => [x.no, x.role, x.mine])).toEqual([
       [1, 'assign', false],
       [2, 'dev', true],

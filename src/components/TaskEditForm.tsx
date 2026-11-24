@@ -3,6 +3,7 @@ import { localDate } from '../../shared/redmine'
 import { keyFields } from '../lib/taskFields'
 import type { RedmineUpdate, RmFieldDef, RmIssueDetail, RmIssueMeta, RmOption } from '../../shared/types'
 import { useStore } from '../store'
+import { TextileEditor } from './TextileEditor'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const DONE_STEPS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
@@ -83,9 +84,6 @@ export function TaskEditForm({
   const [estimated, setEstimated] = useState(i.estimatedHours === null ? '' : String(i.estimatedHours))
   const [done, setDone] = useState(i.doneRatio)
   const [cf, setCf] = useState<Record<number, string>>(() => Object.fromEntries(i.fields.map((f) => [f.id, f.value])))
-  const [spent, setSpent] = useState('')
-  const [activity, setActivity] = useState(0)
-  const [timeNote, setTimeNote] = useState('')
   const [notes, setNotes] = useState('')
   const [priv, setPriv] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -148,19 +146,6 @@ export function TaskEditForm({
       for (const f of fields) l.push(i.fields.find((x) => x.id === f.id)?.name ?? `Field ${f.id}`)
     }
 
-    if (spent.trim() !== '') {
-      const hours = Number(spent.replace(',', '.'))
-      if (!Number.isFinite(hours) || hours <= 0) bad = 'Jam kerja harus berupa angka lebih dari 0.'
-      else if (activity === 0) bad = 'Pilih aktivitas untuk catatan waktu.'
-      else {
-        c.timeEntry = {
-          hours,
-          activityId: activity,
-          ...(timeNote.trim() ? { comments: timeNote.trim() } : {})
-        }
-        l.push(`Catat waktu ${hours} jam`)
-      }
-    }
     if (notes.trim() !== '') {
       c.notes = notes
       if (priv) c.privateNotes = true
@@ -168,7 +153,7 @@ export function TaskEditForm({
     }
     return { change: c, labels: l, problem: bad }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tracker, subject, description, status, priority, assignee, version, start, due, estimated, done, cf, spent, activity, timeNote, notes, priv, i])
+  }, [tracker, subject, description, status, priority, assignee, version, start, due, estimated, done, cf, notes, priv, i])
 
   const dirty = labels.length > 0
   const defs = meta?.fieldDefs ?? null
@@ -284,10 +269,17 @@ export function TaskEditForm({
             Subject *
             <input value={subject} onChange={(e) => touch(setSubject)(e.target.value)} maxLength={255} disabled={busy} />
           </label>
-          <label className="wide">
-            Deskripsi
-            <textarea rows={6} value={description} onChange={(e) => touch(setDescription)(e.target.value)} disabled={busy} />
-          </label>
+          <div className="wide tx-field">
+            <span className="tx-label">Deskripsi</span>
+            <TextileEditor
+              rows={8}
+              value={description}
+              onChange={touch(setDescription)}
+              disabled={busy}
+              attachments={detail.attachments}
+              ariaLabel="Deskripsi"
+            />
+          </div>
           <div className="rm-col">
             <label>
               Status *
@@ -338,46 +330,28 @@ export function TaskEditForm({
             </label>
           </div>
         </div>
-        {detail.statusesFallback && <p className="hint">Redmine tidak memberi daftar status yang diizinkan, jadi semua status ditampilkan. Redmine akan menolak perpindahan yang tidak sesuai workflow saat disimpan.</p>}
-        <p className="hint">Proyek tidak bisa dipindah dari sini; gunakan Buka di Redmine.</p>
       </fieldset>
 
       {keyFields(i.fields).length > 0 && (
         <fieldset className="bulk">
           <legend>Informasi task</legend>
           <div className="rm-form rm-cols">{keyFields(i.fields).map(renderField)}</div>
-          <p className="hint">Field lain (poin support/analyst/QA, role, dll.) disembunyikan; ubah lewat Buka di Redmine.</p>
-          {!defs && (
-            <p className="hint">
-              Daftar pilihan resmi tidak bisa dibaca dengan akun ini, jadi isian berupa teks bebas dengan saran dari nilai yang pernah dipakai. Redmine tetap
-              memvalidasi saat disimpan.
-            </p>
-          )}
         </fieldset>
       )}
 
-      <fieldset className="bulk">
-        <legend>Catat waktu</legend>
-        <div className="rm-form rm-cols">
-          <label>
-            Jam kerja
-            <input inputMode="decimal" value={spent} onChange={(e) => touch(setSpent)(e.target.value)} disabled={busy} />
-          </label>
-          <label>
-            Aktivitas
-            <Select value={activity} onChange={touch(setActivity)} options={meta?.activities ?? []} current={null} empty="--- pilih ---" disabled={busy} />
-          </label>
-          <label className="wide">
-            Komentar waktu
-            <input value={timeNote} onChange={(e) => touch(setTimeNote)(e.target.value)} maxLength={1024} disabled={busy} />
-          </label>
-        </div>
-      </fieldset>
-
-      <label>
-        Catatan (opsional)
-        <textarea rows={3} value={notes} onChange={(e) => touch(setNotes)(e.target.value)} disabled={busy} maxLength={20000} />
-      </label>
+      <div className="tx-field">
+        <span className="tx-label">Catatan (opsional)</span>
+        <TextileEditor
+          rows={5}
+          value={notes}
+          onChange={touch(setNotes)}
+          disabled={busy}
+          maxLength={20000}
+          attachments={detail.attachments}
+          placeholder="Tulis catatan… (format Textile seperti di Redmine)"
+          ariaLabel="Catatan"
+        />
+      </div>
       <label className="check">
         <input type="checkbox" checked={priv} onChange={(e) => touch(setPriv)(e.target.checked)} disabled={busy} />
         Komentar privat

@@ -7,9 +7,11 @@ import { useTaskRows } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
 import { useStore } from '../store'
 import { Attachments } from './Attachments'
-import { Linkify } from './Linkify'
+import { CopyButton } from './CopyButton'
+import { RichText } from './RichText'
 import { SlaPanel } from './SlaPanel'
 import { TaskEditForm } from './TaskEditForm'
+import { trackerClass } from './taskBits'
 
 const fmtTime = (iso: string) =>
   new Intl.DateTimeFormat('id-ID', {
@@ -27,18 +29,19 @@ function RelatedList({ title, items, onOpen }: { title: string; items: RmRelated
       <ul className="rm-related">
         {items.map((r) => (
           <li key={`${r.relation}-${r.id}`}>
-            {r.relation && <span className="muted">{r.relation} </span>}
-            <button className="link" onClick={() => onOpen(r.id)} title="Buka task ini">
-              <span className={r.closed ? 'rm-closed' : undefined}>
-                {r.tracker ? `${r.tracker} ` : ''}#{r.id}
+            <button type="button" className="rm-rel-item" onClick={() => onOpen(r.id)} title={`Buka #${r.id}${r.subject ? `: ${r.subject}` : ''}`}>
+              <span className="rm-rel-top">
+                {r.tracker && <span className={`badge ${trackerClass(r.tracker)}`}>{r.tracker}</span>}
+                <span className={`mono rm-rel-id ${r.closed ? 'rm-closed' : ''}`}>#{r.id}</span>
+                <span className={`rm-rel-subject ${r.closed ? 'muted' : ''}`}>{r.subject || '-'}</span>
               </span>
-              {r.subject ? `: ${r.subject}` : ''}
+              <span className="rm-rel-sub muted small">
+                {r.relation && <span>{r.relation}</span>}
+                {r.projectName && <span>{r.projectName}</span>}
+                {r.dueDate && <span>Due {fmtDay(r.dueDate)}</span>}
+              </span>
             </button>
-            {r.projectName && <span className="muted small"> · {r.projectName}</span>}
-            <span className="rm-rel-meta">
-              {r.status && <span>{r.status}</span>}
-              {r.dueDate && <span>{fmtDay(r.dueDate)}</span>}
-            </span>
+            {r.status && <span className={`badge ${r.closed ? 'badge-colo' : 'badge-version'}`}>{r.status}</span>}
           </li>
         ))}
       </ul>
@@ -118,9 +121,12 @@ export function TaskDetail({ id }: { id: number }) {
       <div className="overlay" role="dialog" aria-modal="true" aria-label={`Task ${id}`} onClick={(e) => e.target === e.currentTarget && closeTask(null)}>
         <div className="modal task-modal">
           <header className="task-head">
-            <h2>
-              {issue?.tracker ?? 'Task'} #{id}
-            </h2>
+            <div>
+              <h2>
+                {issue?.tracker ?? 'Task'} #{id}
+              </h2>
+              {issue?.projectName && <p className="muted task-head-area">{issue.projectName}</p>}
+            </div>
             <div className="task-head-actions">
               {detail && !editing && (
                 <button onClick={() => setEditing(true)}>
@@ -143,9 +149,12 @@ export function TaskDetail({ id }: { id: number }) {
 
           {issue && (
             <section className="rm-box">
-              <h3 className="rm-subject">{issue.subject}</h3>
+              <h3 className="rm-subject">
+                {issue.subject}
+                <CopyButton text={issue.subject} message="Subject disalin" title="Salin subject" />
+              </h3>
               <p className="muted small">
-                Ditambahkan oleh <b>{issue.author}</b> pada {fmtTime(issue.createdOn)} · diperbarui {fmtTime(issue.updatedOn)} · {issue.projectName}
+                Ditambahkan oleh <b>{issue.author}</b> pada {fmtTime(issue.createdOn)} · diperbarui {fmtTime(issue.updatedOn)}
               </p>
               <div className="rm-attrs">
                 <dl>
@@ -189,9 +198,7 @@ export function TaskDetail({ id }: { id: number }) {
               {issue.description && (
                 <>
                   <h4 className="rm-label">Deskripsi</h4>
-                  <pre className="task-desc">
-                    <Linkify text={issue.description} />
-                  </pre>
+                  <RichText className="task-desc" text={issue.description} attachments={detail?.attachments} onIssue={closeTask} />
                 </>
               )}
               {detail && <RelatedList title="Subtasks" items={detail.subtasks ?? []} onOpen={closeTask} />}
@@ -215,11 +222,7 @@ export function TaskDetail({ id }: { id: number }) {
                     <b>{j.user.name}</b> · {fmtTime(j.createdOn)}
                   </div>
                   {j.changes.length > 0 && <div className="small">{j.changes.join(' · ')}</div>}
-                  {j.notes && (
-                    <pre>
-                      <Linkify text={j.notes} />
-                    </pre>
-                  )}
+                  {j.notes && <RichText className="journal-notes" text={j.notes} attachments={detail.attachments} onIssue={closeTask} />}
                 </article>
               ))}
           </section>

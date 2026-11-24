@@ -7,6 +7,10 @@
 // - Status jeda (Pending, Feedback, FAT, ...) menghentikan sementara hitungan tahapan yang sedang berjalan.
 // - Status yang dilewati (mis. New langsung In Progress) membuat tahapan perantara bernilai 0 menit dan ditandai "dilewati".
 // - Created Date = tanggal dibuat di Redmine.
+// - Support/Bug Fix: tahap In Progress berakhir saat diserahkan untuk dites (Ready to test) atau Resolved/Closed, mana yang lebih dulu.
+//   Waktu antre tes/deploy sesudahnya tidak dihitung sebagai pengerjaan; Total Waktu tetap diukur sampai Resolved/Closed.
+// - Test-Passed → Deployed mengacu jadwal deploy (Tanggal Deploy + Jam Deploy): 30 menit dihitung sejak jam deploy; jam "Bebas"/kosong
+//   berarti batas sampai akhir jam kerja di tanggal deploy. Tanpa Tanggal Deploy: 30 menit sejak Test-Passed.
 // - Batas In Progress → Ready to test (Enhancement) = Estimasi waktu (estimated_hours); Support = custom field "Estimasi Waktu Pengerjaan".
 import { bucketOf, localDate, type NotifyEvent } from './redmine'
 import type { RedmineSettings, RmIssue, SlaEvent, SlaRole, SlaSettings } from './types'
@@ -107,14 +111,16 @@ function rankOf(kind: SlaKind, key: Key | 'assigned'): number {
   if (key === 'new') return 0
   if (key === 'assigned') return 1
   if (key === 'progress') return 2
-  if (kind !== 'dev') return key === 'resolved' || key === 'deployed' ? 3 : -1
+  // Support/Bug Fix: tahap 3 berakhir saat pekerjaan diserahkan untuk dites (Ready to test/Testing/Test-Passed) atau saat Resolved/Closed/Deployed.
+  // Waktu antre tes dan deploy sesudahnya bukan bagian tahap pengerjaan.
+  if (kind !== 'dev') return key === 'resolved' || key === 'deployed' || key === 'rtt' || key === 'testing' || key === 'passed' ? 3 : -1
   const dev: Partial<Record<Key, number>> = { rtt: 3, testing: 4, passed: 5, failed: 5, deployed: 6, resolved: 7 }
   return dev[key as Key] ?? -1
 }
 
 const LABELS: Record<SlaKind, string[]> = {
-  support: ['New → Assigned', 'Assigned → In Progress', 'In Progress → Resolved/Closed'],
-  bug: ['New → Assigned', 'Assigned → In Progress', 'In Progress → Resolved/Closed'],
+  support: ['New → Assigned', 'Assigned → In Progress', 'In Progress → Ready to test/Resolved'],
+  bug: ['New → Assigned', 'Assigned → In Progress', 'In Progress → Ready to test/Resolved'],
   dev: [
     'New → Assigned',
     'Assigned → In Progress',
@@ -261,6 +267,8 @@ export interface SlaStage {
   // Sedang antre (task lain milik saya masih In Progress) dan total menit yang dikecualikan (jeda + antre).
   queued: boolean
   excluded: number
+  // Tahap Test-Passed → Deployed yang mengacu jadwal deploy: waktu mulai hitungan (ISO); null bila tidak terjadwal.
+  scheduled: string | null
   // Penanggung jawab tahapan, apakah termasuk peran saya, dan siapa yang memindahkan status penutup tahapan.
   role: SlaRole
   mine: boolean
@@ -268,7 +276,7 @@ export interface SlaStage {
 }
 
 // ok/warn/over/paused/queued = tahapan berjalan; met/missed = selesai tanpa/dengan pelanggaran; none = tidak ada batas yang berjalan.
-export type SlaState = 'ok' | 'warn' | 'over' | 'paused' | 'queued' | 'met' | 'missed' | 'none'
+export type SlaState = 'ok' | 'warn' | 'over' | 'paused' | 'queued' | 'scheduled' | 'met' | 'missed' | 'none'
 
 export interface SlaResult {
   kind: SlaKind
@@ -297,6 +305,19 @@ interface Open {
   start: number
   cycle: number
   paused: number
+  // Batas khusus tahapan ini (mis. deploy "Bebas" = sampai akhir jam kerja) dan penanda mulai dari jadwal deploy.
+  limit?: number | null
+  sched?: boolean
+}
+
+// Jadwal deploy dari custom field Tanggal Deploy + Jam Deploy (waktu lokal). Jam "Bebas"/kosong: sepanjang jam kerja hari itu (end = akhir jam kerja).
+export function deploySchedule(issue: Pick<RmIssue, 'deployDate' | 'deployTime'>, s: SlaSettings): { start: number; end: number | null } | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(issue.deployDate.trim())
+  if (!d) return null
+  const [y, mo, day] = [Number(d[1]), Number(d[2]) - 1, Number(d[3])]
+  const tm = /^(\d{1,2}):(\d{2})/.exec(issue.deployTime.trim())
+  if (tm) return { start: new Date(y, mo, day, Number(tm[1]), Number(tm[2])).getTime(), end: null }
+  return { start: new Date(y, mo, day, 0, toMin(s.workStart)).getTime(), end: new Date(y, mo, day, 0, toMin(s.workEnd)).getTime() }
 }
 
 // groupIds: id grup/antrean tim. Penugasan ke grup belum dihitung sebagai Assign Time; yang dihitung adalah penugasan ke orang.
@@ -365,13 +386,15 @@ export function evaluateSla(
   let open: Open | null = { no: 0, start: created, cycle: 1, paused: 0 }
 
   const limitOf = (no: number) => (no === 5 && failed ? null : (limits[no] ?? null))
+  const limitFor = (o: Open) => (o.limit !== undefined ? o.limit : limitOf(o.no))
+  const schedule = kind === 'dev' ? deploySchedule(issue, s) : null
   const labelOf = (no: number) => (no === 5 && failed ? 'Test-Failed → In Progress' : labels[no]!)
   const roleOf = (no: number): SlaRole => (no === 5 && failed ? 'dev' : roles[no]!)
   const close = (t: number, by: string) => {
     if (!open) return
     const queued = queuedMin(open.no, open.start, t)
     const minutes = Math.max(0, W(open.start, t) - open.paused - queued)
-    const limit = limitOf(open.no)
+    const limit = limitFor(open)
     stages.push({
       no: open.no + 1,
       label: labelOf(open.no),
@@ -385,14 +408,30 @@ export function evaluateSla(
       paused: false,
       queued: false,
       excluded: open.paused + queued,
+      scheduled: open.sched ? iso(open.start) : null,
       role: roleOf(open.no),
       mine: mineRoles.has(roleOf(open.no)),
       by
     })
     open = null
   }
-  const startStage = (no: number, t: number) => {
-    open = no < last ? { no, start: t, cycle, paused: 0 } : null
+  const startStage = (no: number, t: number, key?: Key | 'assigned') => {
+    if (no >= last) {
+      open = null
+      return
+    }
+    const o: Open = { no, start: t, cycle, paused: 0 }
+    // Test-Passed → Deployed: hitungan dimulai dari jadwal deploy (bila Test-Passed lebih awal dari jadwal).
+    if (schedule && no === 5 && key === 'passed') {
+      if (schedule.end === null) {
+        if (schedule.start > t) Object.assign(o, { start: schedule.start, sched: true })
+      } else if (t < schedule.end) {
+        // Jam "Bebas": batasnya sampai akhir jam kerja di tanggal deploy (minimal batas pedoman).
+        const st = Math.max(t, schedule.start)
+        Object.assign(o, { start: st, sched: st > t, limit: Math.max(limits[5] ?? 0, W(st, schedule.end)) })
+      }
+    }
+    open = o
   }
 
   for (const { t, key, by } of events) {
@@ -412,8 +451,15 @@ export function evaluateSla(
     }
     if (key === 'testing') lastTesting = t
     if (key === 'deployed') deployAt ??= t
+    // Support/Bug Fix tidak punya tahapan tes, tetapi jumlah Test Failed tetap dicatat.
+    if (key === 'failed' && kind !== 'dev') testFailed++
     const rank = rankOf(kind, key)
     if (rank < 0) continue
+    // Tahapan sudah selesai karena diserahkan ke tester; Resolved/Closed sesudahnya hanya mencatat waktu selesai (Total Waktu).
+    if (finished && rank === r && resolvedAt === null && (key === 'resolved' || key === 'deployed')) {
+      resolvedAt = t
+      continue
+    }
     if (key === 'assigned' && r >= 1) continue
 
     if (cancelled || (finished && rank < r)) {
@@ -424,7 +470,7 @@ export function evaluateSla(
       if (key === 'progress') cycle++
       failed = false
       r = rank
-      startStage(rank, t)
+      startStage(rank, t, key)
     } else if (rank > r) {
       close(t, by)
       for (let k = r + 1; k < rank; k++) {
@@ -441,6 +487,7 @@ export function evaluateSla(
           paused: false,
           queued: false,
           excluded: 0,
+          scheduled: null,
           role: roles[k]!,
           mine: mineRoles.has(roles[k]!),
           by
@@ -453,23 +500,23 @@ export function evaluateSla(
       } else if (key === 'passed') failed = false
       if (rank === last) {
         finished = true
-        resolvedAt = t
+        resolvedAt = kind === 'dev' || key === 'resolved' || key === 'deployed' ? t : null
         open = null
-      } else startStage(rank, t)
+      } else startStage(rank, t, key)
     } else if (rank < r) {
       // Mundur (mis. Test-Failed → In Progress): tahapan berjalan dibatalkan dan siklus baru dimulai.
       open = null
       if (key === 'progress') cycle++
       failed = false
       r = rank
-      startStage(rank, t)
+      startStage(rank, t, key)
     } else if (key === 'failed' && !failed) {
       failed = true
       testFailed++
-      startStage(rank, t)
+      startStage(rank, t, key)
     } else if (key === 'passed' && failed) {
       failed = false
-      startStage(rank, t)
+      startStage(rank, t, key)
     }
   }
 
@@ -479,7 +526,7 @@ export function evaluateSla(
     const pausedNow = pauseAt !== null ? W(Math.max(pauseAt, openNow.start), now) : 0
     const queued = queuedMin(openNow.no, openNow.start, now)
     const minutes = Math.max(0, W(openNow.start, now) - openNow.paused - pausedNow - queued)
-    const limit = limitOf(openNow.no)
+    const limit = limitFor(openNow)
     active = {
       no: openNow.no + 1,
       label: labelOf(openNow.no),
@@ -493,6 +540,7 @@ export function evaluateSla(
       paused: pauseAt !== null,
       queued: queueOn && openNow.no === 1 && busy.some(([x, y]) => x <= now && now <= y),
       excluded: openNow.paused + pausedNow + queued,
+      scheduled: openNow.sched ? iso(openNow.start) : null,
       role: roleOf(openNow.no),
       mine: mineRoles.has(roleOf(openNow.no)),
       by: ''
@@ -505,6 +553,7 @@ export function evaluateSla(
   let state: SlaState
   if (active) {
     if (active.limit === null) state = 'none'
+    else if (active.scheduled && now < Date.parse(active.scheduled)) state = 'scheduled'
     else if (active.over) state = 'over'
     else if (active.queued) state = 'queued'
     else if (active.paused) state = 'paused'
@@ -536,6 +585,15 @@ export function slaBadge(r: SlaResult, s?: SlaSettings): { text: string; cls: st
   const others = r.breaches - r.myBreaches
   const base = a ? `Tahap ${a.no}: ${a.label}${a.cycle > 1 ? ` (siklus ${a.cycle})` : ''} · PIC ${ROLE_LABEL[a.role]} · ${r.category.label}` : r.category.label
   const title = others > 0 ? `${base} · ${others} pelanggaran tim lain` : base
+  if (r.state === 'scheduled' && a?.scheduled) {
+    const t = new Date(a.scheduled)
+    const p = (n: number) => String(n).padStart(2, '0')
+    return {
+      text: `Jadwal deploy ${p(t.getDate())}/${p(t.getMonth() + 1)} ${p(t.getHours())}:${p(t.getMinutes())}`,
+      cls: 'badge-version',
+      title: `${title} · hitungan dimulai saat jadwal deploy`
+    }
+  }
   // Tahapan berjalan milik tim lain: ditampilkan netral dengan nama perannya.
   if (a && !a.mine && a.limit !== null && r.state !== 'none') {
     const left = r.remaining ?? 0

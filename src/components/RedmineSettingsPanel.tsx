@@ -11,7 +11,7 @@ const ROLE_HINT: Record<SlaRole, string> = {
   assign: 'New → Assigned',
   dev: 'Assigned → In Progress, In Progress → Ready to test / Resolved (Bug Fix)',
   qa: 'Ready to test → Testing, Testing → Test-Passed/Failed',
-  deploy: 'Test-Passed → Deployed',
+  deploy: 'Test-Passed → Deployed (mengacu Tanggal & Jam Deploy)',
   support: 'Tahapan tracker Support, Deployed → Resolved/Closed'
 }
 const numOrNull = (v: string): number | null => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v))

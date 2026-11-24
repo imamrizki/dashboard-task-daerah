@@ -1,12 +1,11 @@
-import { BarChart3, RefreshCw, Settings, X } from 'lucide-react'
+import { RefreshCw, Settings, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Bucket } from '../../shared/redmine'
 import { productName, statusRank } from '../../shared/redmine'
-import { slaBadge, slaKind } from '../../shared/sla'
 import { deploysOn, inDateRange, slaBreached, slaOver, slaWarn, sortRows, sumPoints, type TaskRow } from '../lib/tasks'
 import { useTaskRows, useToday } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
-import { SlaReportDialog } from './SlaReportDialog'
+import { fmtDateTime as fmtDate, fmtDue, fmtTime, Kpi, SlaCell, trackerClass } from './taskBits'
 
 const BUCKETS: { id: Bucket; label: string; hint: string }[] = [
   { id: 'queue', label: 'Antrean tim', hint: 'Ditugaskan ke grup Anda, belum diambil' },
@@ -15,43 +14,8 @@ const BUCKETS: { id: Bucket; label: string; hint: string }[] = [
   { id: 'done', label: 'Selesai', hint: 'Deployed, Closed, Rejected' }
 ]
 
-const fmtDate = (iso: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
-const fmtDue = (d: string | null) => (d ? d.split('-').reverse().join('/') : '-')
 const hasDeploy = (r: TaskRow) => r.issue.deployDate.trim() !== ''
-// Jam deploy: "16:00" dipotong dari "16:00:00"; teks lain (mis. "Bebas") ditampilkan apa adanya.
-const fmtTime = (t: string) => (/^\d{1,2}:\d{2}/.test(t) ? t.slice(0, 5) : t.trim())
-const deployKey = (r: TaskRow) => `${r.issue.deployDate} ${/^\d{1,2}:\d{2}/.test(r.issue.deployTime) ? r.issue.deployTime.padStart(5, '0') : '99:99'}`
-
-// Warna badge tracker: Bug Fix merah, Support kuning, lainnya (Enhancement dst.) hijau.
-const trackerClass = (t: string) => (/bug/i.test(t) ? 'badge-bad' : /support/i.test(t) ? 'badge-warn' : 'badge-ok')
-
-function slaCell(r: TaskRow, s: Parameters<typeof slaBadge>[1]) {
-  if (!r.sla)
-    return (
-      <span
-        className="muted"
-        title={!slaKind(r.issue.tracker) ? 'Tracker tidak diatur pedoman SLA' : 'Riwayat status belum diambil (menyusul di sinkron berikutnya)'}
-      >
-        -
-      </span>
-    )
-  const b = slaBadge(r.sla, s)
-  return (
-    <span className={`badge ${b.cls}`} title={b.title}>
-      {b.text}
-    </span>
-  )
-}
-
-function Kpi({ title, value, sub, color }: { title: string; value: number | string; sub: string; color: string }) {
-  return (
-    <div className="kpi" style={{ '--accent-c': color } as React.CSSProperties}>
-      <div className="kpi-title">{title}</div>
-      <div className="kpi-value">{value}</div>
-      <div className="kpi-sub">{sub}</div>
-    </div>
-  )
-}
+const deployKey = (r: TaskRow) => `${r.issue.deployDate} ${/^d{1,2}:d{2}/.test(r.issue.deployTime) ? r.issue.deployTime.padStart(5, '0') : '99:99'}`
 
 export function TasksView() {
   const { settings, snapshot, state, refreshing, bucket, query, areaKey } = useRm()
@@ -60,7 +24,6 @@ export function TasksView() {
   const today = useToday()
 
   // Rentang tanggal: bawaan hari ini; kosongkan kedua kolom (atau tombol "Semua tanggal") untuk menampilkan semua.
-  const [reportOpen, setReportOpen] = useState(false)
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(today)
   // Satu daftar terfilter (rentang tanggal + daerah + pencarian): dipakai kartu ringkasan, jumlah di tab, dan tabel.
@@ -193,9 +156,6 @@ export function TasksView() {
         <button onClick={() => void refresh()} disabled={refreshing || state.polling}>
           <RefreshCw className={refreshing || state.polling ? 'spin' : ''} /> Segarkan
         </button>
-        <button onClick={() => setReportOpen(true)} title="Laporan SLA per daerah dan ekspor Excel (Pedoman bagian 5)">
-          <BarChart3 /> Laporan SLA
-        </button>
         <span className="muted small">{snapshot ? `Diperbarui ${fmtDate(snapshot.syncedAt)} · ${snapshot.me.name}` : 'Belum pernah sinkron'}</span>
       </section>
 
@@ -325,7 +285,11 @@ export function TasksView() {
                       <td>
                         <span className="badge badge-version">{i.status.name}</span>
                       </td>
-                      {settings.sla.enabled && <td className="nowrap">{slaCell(r, slaSettings)}</td>}
+                      {settings.sla.enabled && (
+                        <td className="nowrap">
+                          <SlaCell row={r} s={slaSettings} />
+                        </td>
+                      )}
                       <td>
                         <span className={`badge ${/^(urgent|immediate)$/i.test(i.priority.name) ? 'badge-bad' : 'badge-colo'}`}>{i.priority.name}</span>
                       </td>
@@ -345,7 +309,6 @@ export function TasksView() {
           </table>
         </div>
       )}
-      {reportOpen && <SlaReportDialog onClose={() => setReportOpen(false)} />}
     </>
   )
 }

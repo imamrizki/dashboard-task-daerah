@@ -316,7 +316,7 @@ export const DEFAULT_REDMINE_SETTINGS: RedmineSettings = {
   sla: {
     enabled: true,
     notify: true,
-    myRoles: ['dev'],
+    myRoles: ['dev', 'deploy'],
     queueOne: true,
     workDays: [1, 2, 3, 4, 5],
     workStart: '08:00',

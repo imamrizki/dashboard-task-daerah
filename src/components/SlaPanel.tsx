@@ -37,8 +37,7 @@ export function SlaPanel({ detail }: { detail: RmIssueDetail }) {
         Pelanggaran saya ({myRoles}): <b className={r.myBreaches > 0 ? 'text-bad' : undefined}>{r.myBreaches}</b> · pelanggaran tim lain: <b>{others}</b>
       </p>
       <p className="muted small">
-        Dasar kategori: {r.category.basis} · Assign Time {r.assignTime ? fmtAt(r.assignTime) : '-'} · Deploy {r.deployTime ? fmtAt(r.deployTime) : '-'} · Test
-        Failed {r.testFailed}× · Total waktu {dur(r.totalMinutes)} · Total pengerjaan {dur(r.workMinutes)}
+        Dasar kategori: {r.category.basis} · Total pengerjaan {dur(r.workMinutes)}
       </p>
       <div className="table-wrap">
         <table className="sla-table">
@@ -72,7 +71,9 @@ export function SlaPanel({ detail }: { detail: RmIssueDetail }) {
                 </td>
                 <td>{x.cycle}</td>
                 <td className="nowrap">{fmtAt(x.start)}</td>
-                <td className="nowrap">{x.end ? fmtAt(x.end) : x.queued ? 'antre' : x.paused ? 'jeda' : 'berjalan'}</td>
+                <td className="nowrap">
+                  {x.end ? fmtAt(x.end) : x.scheduled && Date.parse(x.scheduled) > now ? 'terjadwal' : x.queued ? 'antre' : x.paused ? 'jeda' : 'berjalan'}
+                </td>
                 <td className="nowrap muted">{x.by || '-'}</td>
                 <td className="nowrap" title={x.excluded >= 1 ? `${fmtMinutes(x.excluded, s)} jeda/antre tidak dihitung` : undefined}>
                   {x.skipped ? 'dilewati' : dur(x.minutes)}

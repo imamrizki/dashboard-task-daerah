@@ -4,7 +4,8 @@ import type { Bucket } from '../shared/redmine'
 import type { TaskCount } from './lib/tasks'
 import { useStore } from './store'
 
-export type Mode = 'servers' | 'tasks'
+// Halaman utama (menu sidebar). Aplikasi selalu dibuka di Dashboard.
+export type Mode = 'home' | 'servers' | 'tasks' | 'report'
 
 function readPref(key: string): string | null {
   try {
@@ -31,6 +32,8 @@ interface RmStore {
   detailId: number | null
 
   mode: Mode
+  // Sidebar diciutkan (hanya ikon); disimpan per komputer.
+  navCollapsed: boolean
   bucket: Bucket
   query: string
   // Filter ke satu kartu server ("kode|PRODUK"), diisi saat badge task di kartu diklik.
@@ -43,6 +46,7 @@ interface RmStore {
   openSettings: (open: boolean) => void
   openTask: (id: number | null) => void
   setMode: (mode: Mode) => void
+  toggleNav: () => void
   setBucket: (b: Bucket) => void
   setQuery: (q: string) => void
   setAreaKey: (key: string | null) => void
@@ -60,7 +64,8 @@ export const useRm = create<RmStore>((set, get) => ({
   refreshing: false,
   detailId: null,
 
-  mode: readPref('mode') === 'tasks' ? 'tasks' : 'servers',
+  mode: 'home',
+  navCollapsed: readPref('navCollapsed') === '1',
   bucket: 'mine',
   query: '',
   areaKey: null,
@@ -104,8 +109,13 @@ export const useRm = create<RmStore>((set, get) => ({
   },
 
   setMode(mode) {
-    writePref('mode', mode)
     set({ mode })
+  },
+
+  toggleNav() {
+    const navCollapsed = !get().navCollapsed
+    writePref('navCollapsed', navCollapsed ? '1' : '0')
+    set({ navCollapsed })
   },
 
   setBucket(bucket) {
@@ -121,7 +131,6 @@ export const useRm = create<RmStore>((set, get) => ({
   },
 
   showTasksFor(key) {
-    writePref('mode', 'tasks')
     set({ mode: 'tasks', bucket: 'mine', areaKey: key, query: '' })
   },
 
