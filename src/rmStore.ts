@@ -32,6 +32,8 @@ interface RmStore {
   detailId: number | null
 
   mode: Mode
+  // Task yang modalnya terbuka saat menu ditinggalkan, per menu asal.
+  parked: Partial<Record<Mode, number | null>>
   // Sidebar diciutkan (hanya ikon); disimpan per komputer.
   navCollapsed: boolean
   bucket: Bucket
@@ -65,6 +67,7 @@ export const useRm = create<RmStore>((set, get) => ({
   detailId: null,
 
   mode: 'home',
+  parked: {},
   navCollapsed: readPref('navCollapsed') === '1',
   bucket: 'mine',
   query: '',
@@ -80,7 +83,10 @@ export const useRm = create<RmStore>((set, get) => ({
     window.api.redmine.onSnapshot((snapshot) => set({ snapshot }))
     window.api.redmine.onState((state) => set({ state }))
     // Klik notifikasi desktop: buka tab Task dan detail task terkait.
-    window.api.redmine.onFocus((id) => set({ mode: 'tasks', detailId: id }))
+    window.api.redmine.onFocus((id) => {
+      const { mode, detailId, parked } = get()
+      set({ mode: 'tasks', detailId: id, parked: mode === 'tasks' ? parked : { ...parked, [mode]: detailId, tasks: null } })
+    })
   },
 
   async refresh() {
@@ -108,8 +114,14 @@ export const useRm = create<RmStore>((set, get) => ({
     set({ detailId: id })
   },
 
+  // Berpindah menu menyembunyikan modal task yang sedang terbuka; modal itu dibuka lagi saat kembali ke menu asalnya.
   setMode(mode) {
-    set({ mode })
+    const { mode: from, detailId, parked } = get()
+    if (mode === from) return
+    const next = { ...parked, [from]: detailId }
+    const restore = next[mode] ?? null
+    delete next[mode]
+    set({ mode, detailId: restore, parked: next })
   },
 
   toggleNav() {

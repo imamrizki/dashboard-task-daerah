@@ -735,6 +735,23 @@ td.center-cell {
   z-index: 20;
 }
 
+/* Modal task tidak menutupi sidebar, jadi menu tetap bisa diklik tanpa menutup modal dulu. */
+.overlay.task-overlay {
+  left: 216px;
+}
+
+.shell.nav-collapsed .overlay.task-overlay {
+  left: 60px;
+}
+
+/* Modal task milik menu lain: tak terlihat dan tak bisa diklik/difokus, tapi tetap terpasang
+   (visibility, bukan display:none, agar posisi scroll tidak hilang). */
+.task-layer.parked,
+.task-layer.parked * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 .modal.small {
   width: min(420px, 100%);
 }

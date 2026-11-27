@@ -12,8 +12,16 @@ files:
   - out/**
   - package.json
   - '!**/*.map'
+  # Berkas dokumentasi/sumber/lint dari dependensi tidak dibutuhkan saat runtime.
+  - '!**/node_modules/**/*.{md,c,h,cc,gyp,bat,ts}'
+  - '!**/node_modules/**/{.eslintrc.js,.eslintignore,.travis.yml,.github}'
+  - '!**/node_modules/**/{test,tests,examples,docs}/**'
 
 asar: true
+# Kompresi LZMA maksimum untuk installer dan portable (build sedikit lebih lama, unduhan lebih kecil).
+compression: maximum
+# Membuang runtime Chromium yang tidak dipakai (WebGPU); lihat scripts/after-pack.cjs.
+afterPack: scripts/after-pack.cjs
 # ssh2 berjalan murni JS (modul native opsionalnya tidak dipakai), jadi tidak perlu rebuild.
 npmRebuild: false
 # Hanya bahasa yang dipakai; memangkas puluhan MB paket locale Chromium.

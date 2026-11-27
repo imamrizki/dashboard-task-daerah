@@ -49,7 +49,8 @@ function RelatedList({ title, items, onOpen }: { title: string; items: RmRelated
   )
 }
 
-export function TaskDetail({ id }: { id: number }) {
+// hidden: modal milik menu lain (diparkir). Tetap terpasang agar isian Edit, scroll, dan detail tidak hilang.
+export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolean }) {
   const baseUrl = useRm((s) => s.settings?.baseUrl ?? '')
   const closeTask = useRm((s) => s.openTask)
   const setFilter = useStore((s) => s.setFilter)
@@ -117,8 +118,14 @@ export function TaskDetail({ id }: { id: number }) {
   const fieldsShown = keyFields(detail?.issue.fields ?? []).filter((f) => f.value !== '')
 
   return (
-    <>
-      <div className="overlay" role="dialog" aria-modal="true" aria-label={`Task ${id}`} onClick={(e) => e.target === e.currentTarget && closeTask(null)}>
+    <div className={`task-layer ${hidden ? 'parked' : ''}`} aria-hidden={hidden || undefined}>
+      <div
+        className="overlay task-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Task ${id}`}
+        onClick={(e) => e.target === e.currentTarget && closeTask(null)}
+      >
         <div className="modal task-modal">
           <header className="task-head">
             <div>
@@ -230,7 +237,8 @@ export function TaskDetail({ id }: { id: number }) {
       </div>
       {detail && editing && (
         // Form edit di modal tersendiri agar tidak perlu scroll; tidak menutup saat klik di luar supaya isian tidak hilang.
-        <div className="overlay top" role="dialog" aria-modal="true" aria-label={`Edit task ${id}`}>
+        // Tanpa z-index khusus: urutan DOM sudah menaruhnya di atas modal task, dan Pengaturan dari sidebar tetap di atasnya.
+        <div className="overlay task-overlay" role="dialog" aria-modal="true" aria-label={`Edit task ${id}`}>
           <div className="modal task-edit-modal">
             <TaskEditForm
               key={formVersion}
@@ -243,6 +251,6 @@ export function TaskDetail({ id }: { id: number }) {
           </div>
         </div>
       )}
-    </>
+    </div>
   )
 }

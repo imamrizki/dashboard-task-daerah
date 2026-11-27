@@ -78,6 +78,11 @@ export function App() {
 
   if (!ready || !settings) return <div className="center">Memuat…</div>
 
+  const taskLayers = [
+    ...Object.entries(rm.parked).flatMap(([mode, id]) => (typeof id === 'number' ? [{ mode, id }] : [])),
+    ...(rm.detailId !== null ? [{ mode: rm.mode as string, id: rm.detailId }] : [])
+  ]
+
   const page = PAGES[rm.mode]
 
   return (
@@ -141,8 +146,12 @@ export function App() {
         )}
       </main>
 
+      {/* Modal task per menu. Milik menu lain disembunyikan (bukan dilepas) agar kembali utuh saat menunya dibuka lagi. */}
+      {taskLayers.map((t) => (
+        <TaskDetail key={`${t.mode}:${t.id}`} id={t.id} hidden={t.mode !== rm.mode} />
+      ))}
+      {/* Sesudah TaskDetail agar Pengaturan/Vault dari sidebar tampil di atas modal task. */}
       <SettingsModal />
-      {rm.detailId !== null && <TaskDetail key={rm.detailId} id={rm.detailId} />}
       {fm && <FileManager target={fm} />}
       <TerminalDialog />
       {unlockOpen && <UnlockDialog />}
