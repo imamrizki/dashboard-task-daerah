@@ -2570,6 +2570,46 @@ svg.lucide.big-ok {
   overflow: auto;
 }
 
+/* Berdampingan: edit kiri, pratinjau kanan. */
+.tx-split .tx-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.tx-split .tx-preview {
+  border-left: 1px solid var(--border);
+  min-width: 0;
+}
+
+/* Memenuhi tinggi wadah (dipakai menu Catatan). */
+.tx-editor.tx-fill {
+  flex: 1;
+  min-height: 0;
+}
+
+.tx-fill .tx-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.tx-fill.tx-split .tx-body {
+  display: grid;
+}
+
+.tx-fill textarea {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  resize: none;
+  overflow: auto;
+}
+
+.tx-fill .tx-preview {
+  flex: 1;
+  min-height: 0;
+}
+
 .tx-help {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -2782,4 +2822,342 @@ svg.lucide.big-ok {
 .points-start {
   flex: none;
   white-space: nowrap;
+}
+
+/* ---- Catatan ---- */
+.notes-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) 1fr;
+  gap: 16px;
+  height: calc(100vh - var(--topbar-h, 72px) - 32px);
+  min-height: 360px;
+}
+
+.notes-list-pane,
+.notes-editor {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.notes-list-head {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.notes-search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.notes-search svg.lucide {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.notes-search input {
+  width: 100%;
+  padding-left: 30px;
+}
+
+.notes-list-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.notes-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1;
+}
+
+.notes-item {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  align-items: stretch;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notes-item:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--panel-2);
+}
+
+.notes-item.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.notes-item-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.notes-item-top b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-when {
+  flex: none;
+}
+
+.notes-pin {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--accent-amber);
+}
+
+.notes-snippet {
+  display: block;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-count {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.notes-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.notes-title {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-size: 1.15rem;
+  font-weight: 600;
+  padding: 4px 2px;
+}
+
+.notes-editor .tx-editor {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.notes-editor .tx-editor textarea {
+  padding: 12px 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.notes-editor .tx-preview {
+  padding: 12px 16px;
+}
+
+.notes-title:focus-visible {
+  outline: none;
+}
+
+.notes-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.notes-err {
+  color: var(--err-text);
+}
+
+.icon-btn.danger:hover {
+  color: var(--err-text);
+}
+
+.notes-empty-icon {
+  width: 36px;
+  height: 36px;
+  opacity: 0.5;
+}
+
+@media (max-width: 760px) {
+  .notes-layout {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .notes-list-pane {
+    max-height: 280px;
+  }
+  .notes-editor .tx-body {
+    min-height: 320px;
+  }
+  .notes-editor .tx-split .tx-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- tombol Salin dengan pilihan format ---- */
+.copy-menu {
+  position: relative;
+  margin-right: 4px;
+}
+
+.copy-split {
+  display: inline-flex;
+}
+
+.copy-split button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+}
+
+.copy-split svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.copy-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.copy-fmt {
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+}
+
+.copy-toggle {
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  padding: 4px 6px !important;
+}
+
+.copy-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  width: 300px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+}
+
+.copy-list button {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 6px 10px;
+}
+
+.copy-list button:hover,
+.copy-list button:focus-visible {
+  background: var(--panel-2);
+  border-color: var(--border);
+}
+
+.copy-list button.current b::after {
+  content: ' ✓';
+  color: var(--accent);
+}
+
+/* ---- Catatan: tab Catatan/Arsip ---- */
+.notes-views {
+  display: flex;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.notes-views button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.notes-views button svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+
+.notes-views button.active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.notes-views-n {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.notes-archived-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-bottom: 1px solid var(--border);
+}
+
+.notes-archived-bar svg.lucide {
+  width: 14px;
+  height: 14px;
 }

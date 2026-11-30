@@ -24,6 +24,7 @@ import type {
   VaultReveal,
   VaultState
 } from './types'
+import type { Note } from './notes'
 import type { ReportProgress, ReportRequest, SlaReport } from './slaReport'
 
 // Kontrak API yang diekspos preload sebagai window.api.
@@ -44,6 +45,8 @@ export interface Api {
   }
   clipboard: {
     writeText(text: string): Promise<Result<true>>
+    // Teks panjang (maks 1 MB); html diisi -> disalin sebagai format kaya (Word/Email) dengan teks biasa sebagai cadangan.
+    writeRich(text: string, html?: string): Promise<Result<true>>
   }
   files: {
     // Menampilkan dialog simpan native. saved=false bila pengguna membatalkan.
@@ -86,6 +89,12 @@ export interface Api {
     // Unduh ke folder temp, buka di VS Code, unggah balik otomatis saat disimpan.
     edit(sid: string, remotePath: string): Promise<Result<true>>
     events(sid: string): Promise<Result<SftpEvent[]>>
+  }
+  // Catatan pribadi (terenkripsi di komputer ini). save menambah/mengganti berdasarkan id.
+  notes: {
+    list(): Promise<Result<Note[]>>
+    save(note: Note): Promise<Result<Note>>
+    remove(id: string): Promise<Result<true>>
   }
   terminal: {
     // Membuka Windows Terminal dengan ssh; login otomatis bila ada password/passphrase. Butuh vault terbuka.

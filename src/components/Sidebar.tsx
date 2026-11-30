@@ -5,6 +5,7 @@ import {
   Lock,
   LockOpen,
   Moon,
+  NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
   Server,
@@ -13,6 +14,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useNotes } from '../notesStore'
 import { useRm, type Mode } from '../rmStore'
 import { useStore } from '../store'
 
@@ -32,7 +34,8 @@ const NAV: NavItem[] = [
   { id: 'home', label: 'Dashboard', hint: 'Ringkasan task, SLA, server, dan vault', Icon: LayoutDashboard },
   { id: 'servers', label: 'Server', hint: 'Katalog akses server & database per produk', Icon: Server },
   { id: 'tasks', label: 'Tugas', hint: 'Tugas Redmine dan pemantauan SLA', Icon: ListChecks },
-  { id: 'report', label: 'Laporan SLA', hint: 'Laporan SLA per daerah dan ekspor Excel', Icon: BarChart3 }
+  { id: 'report', label: 'Laporan SLA', hint: 'Laporan SLA per daerah dan ekspor Excel', Icon: BarChart3 },
+  { id: 'notes', label: 'Catatan', hint: 'Catatan pribadi', Icon: NotebookPen }
 ]
 
 // Navigasi utama di sisi kiri. Bisa diciutkan menjadi ikon saja (tersimpan per komputer).
@@ -45,6 +48,7 @@ export function Sidebar({ taskCount, taskAlert }: { taskCount: number | null; ta
   const vaultAt = useStore((s) => s.vaultAt)
   const { toggleTheme, openSettings, openVault } = useStore.getState()
   const unlocked = !!vault?.unlocked
+  const noteCount = useNotes((s) => (s.loaded ? s.notes.filter((n) => !n.archived && (n.title.trim() || n.body.trim())).length : 0))
   const [, tick] = useState(0)
 
   // Hitung mundur auto-lock vault.
@@ -78,6 +82,11 @@ export function Sidebar({ taskCount, taskAlert }: { taskCount: number | null; ta
           >
             <Icon />
             {!collapsed && <span className="side-label">{label}</span>}
+            {id === 'notes' && noteCount > 0 && (
+              <span className="side-badge" title={`${noteCount} catatan aktif (tanpa arsip)`}>
+                {noteCount}
+              </span>
+            )}
             {id === 'tasks' && taskCount !== null && (
               <span className={`side-badge ${taskAlert ? 'bad' : ''}`} title={taskAlert ? 'Ada task lewat jatuh tempo atau SLA' : 'Task giliran saya'}>
                 {taskCount}

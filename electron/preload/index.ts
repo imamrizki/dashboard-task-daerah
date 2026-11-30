@@ -28,7 +28,8 @@ const api: Api = {
     openExternal: (url) => invoke('shell:openExternal', url)
   },
   clipboard: {
-    writeText: (text) => invoke('clipboard:write', text)
+    writeText: (text) => invoke('clipboard:write', text),
+    writeRich: (text, html) => invoke('clipboard:writeRich', text, html)
   },
   files: {
     saveCsv: (csv) => invoke('files:saveCsv', csv),
@@ -61,6 +62,11 @@ const api: Api = {
     changePassword: (o, n) => invoke('vault:changePassword', o, n),
     test: (ids) => invoke('vault:test', ids),
     forgetHostKey: (id) => invoke('vault:forgetHostKey', id)
+  },
+  notes: {
+    list: () => invoke('notes:list'),
+    save: (note) => invoke('notes:save', note),
+    remove: (id) => invoke('notes:remove', id)
   },
   terminal: {
     open: (req) => invoke('terminal:open', req)

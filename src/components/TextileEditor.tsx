@@ -57,6 +57,8 @@ const TOOLS: (Tool | '|')[] = [
   }
 ]
 
+export type TxTab = 'edit' | 'preview' | 'split'
+
 const HELP: [string, string][] = [
   ['*tebal*', 'tebal'],
   ['_miring_', 'miring'],
@@ -81,7 +83,13 @@ export function TextileEditor({
   maxLength,
   placeholder,
   attachments,
-  ariaLabel
+  ariaLabel,
+  id,
+  fill = false,
+  split = false,
+  tab: tabProp,
+  onTab,
+  onIssue
 }: {
   value: string
   onChange: (v: string) => void
@@ -91,9 +99,19 @@ export function TextileEditor({
   placeholder?: string
   attachments?: RmAttachment[]
   ariaLabel?: string
+  id?: string
+  // fill: memenuhi tinggi wadah (flex). split: tersedia tab Berdampingan (edit + pratinjau langsung).
+  fill?: boolean
+  split?: boolean
+  // Tab terkontrol dari luar (opsional), misalnya agar pilihan tab diingat.
+  tab?: TxTab
+  onTab?: (t: TxTab) => void
+  onIssue?: (id: number) => void
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
-  const [tab, setTab] = useState<'edit' | 'preview'>('edit')
+  const [tabState, setTabState] = useState<TxTab>('edit')
+  const tab = tabProp ?? tabState
+  const setTab = (t: TxTab) => (onTab ? onTab(t) : setTabState(t))
   const [help, setHelp] = useState(false)
 
   const apply = (t: Tool) => {
@@ -119,7 +137,7 @@ export function TextileEditor({
   }
 
   return (
-    <div className={`tx-editor ${disabled ? 'disabled' : ''}`}>
+    <div className={`tx-editor ${disabled ? 'disabled' : ''} ${fill ? 'tx-fill' : ''} ${tab === 'split' ? 'tx-split' : ''}`}>
       <div className="tx-bar" role="toolbar" aria-label="Format teks">
         <div className="tx-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={tab === 'edit'} className={tab === 'edit' ? 'active' : ''} onClick={() => setTab('edit')}>
@@ -128,6 +146,11 @@ export function TextileEditor({
           <button type="button" role="tab" aria-selected={tab === 'preview'} className={tab === 'preview' ? 'active' : ''} onClick={() => setTab('preview')}>
             Pratinjau
           </button>
+          {split && (
+            <button type="button" role="tab" aria-selected={tab === 'split'} className={tab === 'split' ? 'active' : ''} onClick={() => setTab('split')}>
+              Berdampingan
+            </button>
+          )}
         </div>
         {TOOLS.map((t, i) =>
           t === '|' ? (
@@ -139,7 +162,7 @@ export function TextileEditor({
               className="tx-btn"
               title={t.key ? `${t.label} (Ctrl+${t.key.toUpperCase()})` : t.label}
               aria-label={t.label}
-              disabled={disabled || tab !== 'edit'}
+              disabled={disabled || tab === 'preview'}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => apply(t)}
             >
@@ -170,24 +193,32 @@ export function TextileEditor({
           ))}
         </dl>
       )}
-      {tab === 'edit' ? (
-        <textarea
-          ref={ref}
-          rows={rows}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={onKey}
-          disabled={disabled}
-          maxLength={maxLength}
-          placeholder={placeholder}
-          aria-label={ariaLabel}
-          spellCheck={false}
-        />
-      ) : (
-        <div className="tx-preview" style={{ minHeight: `${rows * 1.45 + 1.2}em` }}>
-          {value.trim() ? <RichText text={value} attachments={attachments} /> : <p className="muted small">Belum ada teks untuk dipratinjau.</p>}
-        </div>
-      )}
+      <div className="tx-body">
+        {tab !== 'preview' && (
+          <textarea
+            ref={ref}
+            id={id}
+            rows={rows}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={onKey}
+            disabled={disabled}
+            maxLength={maxLength}
+            placeholder={placeholder}
+            aria-label={ariaLabel}
+            spellCheck={false}
+          />
+        )}
+        {tab !== 'edit' && (
+          <div className="tx-preview" style={fill ? undefined : { minHeight: `${rows * 1.45 + 1.2}em` }} aria-label="Pratinjau">
+            {value.trim() ? (
+              <RichText text={value} attachments={attachments} onIssue={onIssue} />
+            ) : (
+              <p className="muted small">Belum ada teks untuk dipratinjau.</p>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

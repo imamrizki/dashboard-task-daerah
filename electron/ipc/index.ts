@@ -1,6 +1,7 @@
-import { BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { writeFileSync } from 'node:fs'
 import type { HostProbe, RedmineSettings, RedmineSettingsInput, RedmineUpdate, Result, SettingsInput, SftpConnectReq, VaultPatch } from '../../shared/types'
+import * as N from '../services/notesService'
 import * as RF from '../services/redmineFiles'
 import * as R from '../services/redmineService'
 import * as SR from '../services/slaReportService'
@@ -15,6 +16,7 @@ import { loadDataset, runSync, testConnection } from '../services/sync'
 
 const DEV_URL = process.env['ELECTRON_RENDERER_URL']
 const MAX_CLIPBOARD = 10_000
+const MAX_CLIPBOARD_RICH = 1024 * 1024
 const MAX_CSV = 20 * 1024 * 1024
 
 // Hanya halaman aplikasi sendiri yang boleh memanggil IPC.
@@ -51,9 +53,18 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void): voi
     return true as const
   })
 
-  handle('clipboard:write', (_e, text: string) => {
+  handle('clipboard:write', async (_e, text: string) => {
     if (typeof text !== 'string' || text.length > MAX_CLIPBOARD) throw new AppError('INVALID', 'Teks tidak valid.')
-    clipboard.writeText(text)
+    await clipboard.writeText(text)
+    return true as const
+  })
+
+  handle('clipboard:writeRich', async (_e, text: string, html?: string) => {
+    if (typeof text !== 'string' || text.length > MAX_CLIPBOARD_RICH) throw new AppError('INVALID', 'Teks terlalu panjang untuk disalin.')
+    if (html !== undefined && (typeof html !== 'string' || html.length > MAX_CLIPBOARD_RICH)) throw new AppError('INVALID', 'HTML terlalu panjang untuk disalin.')
+    // Satu item berisi teks biasa + HTML: aplikasi yang mendukung format kaya (Word, Outlook) memakai HTML-nya.
+    if (html) await clipboard.write([new ClipboardItem({ 'text/plain': text, 'text/html': html })])
+    else await clipboard.writeText(text)
     return true as const
   })
 
@@ -107,6 +118,10 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void): voi
   handle('redmine:report:generate', (_e, req: ReportRequest) => SR.generate(req))
   handle('redmine:report:cancel', () => (SR.cancel(), true as const))
   handle('redmine:report:export', (e) => SR.exportXlsx(BrowserWindow.fromWebContents(e.sender)))
+
+  handle('notes:list', () => N.list())
+  handle('notes:save', (_e, note: unknown) => N.save(note))
+  handle('notes:remove', (_e, id: unknown) => N.remove(id))
 
   handle('terminal:open', (_e, req: SftpConnectReq) => (V.touch(), T.open(req)))
 

@@ -8,6 +8,7 @@ import { PromptDialog } from './components/PromptDialog'
 import { TerminalDialog } from './components/TerminalDialog'
 import { UnlockDialog } from './components/UnlockDialog'
 import { HomeView } from './components/HomeView'
+import { NotesView } from './components/NotesView'
 import { Sidebar } from './components/Sidebar'
 import { SlaReportView } from './components/SlaReportView'
 import { KpiGrid } from './components/KpiGrid'
@@ -22,6 +23,7 @@ import { toCsv } from './lib/csv'
 import { computeKpis, filterItems, groupByProduct } from './lib/data'
 import { countByKey, slaOver } from './lib/tasks'
 import { useTaskRows } from './lib/useTaskRows'
+import { useNotes } from './notesStore'
 import { useRm } from './rmStore'
 import { useStore } from './store'
 
@@ -29,7 +31,8 @@ const PAGES = {
   home: { title: 'Dashboard', sub: 'Ringkasan task, SLA, server, dan vault' },
   servers: { title: 'Server', sub: 'Katalog koneksi database & server SSH per produk' },
   tasks: { title: 'Tugas', sub: 'Tugas Redmine dan pemantauan SLA' },
-  report: { title: 'Laporan SLA', sub: 'Laporan per daerah sesuai Pedoman SLA Tim Produksi V-TAX' }
+  report: { title: 'Laporan SLA', sub: 'Laporan per daerah sesuai Pedoman SLA Tim Produksi V-TAX' },
+  notes: { title: 'Catatan', sub: 'Catatan pribadi, tersimpan terenkripsi di komputer ini' }
 } as const
 
 const fmtDate = (iso: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
@@ -44,6 +47,7 @@ export function App() {
   useEffect(() => {
     void init()
     void useRm.getState().init()
+    void useNotes.getState().load()
   }, [init])
 
   // Hitungan task per kartu server (badge); dihitung ulang saat data task/daerah/pemetaan berubah.
@@ -120,6 +124,8 @@ export function App() {
           <TasksView />
         ) : rm.mode === 'report' ? (
           <SlaReportView />
+        ) : rm.mode === 'notes' ? (
+          <NotesView />
         ) : items.length === 0 ? (
           <div className="empty">
             <h3>{syncing ? 'Mengambil data…' : 'Belum ada data'}</h3>

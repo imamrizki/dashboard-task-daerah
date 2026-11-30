@@ -5,7 +5,7 @@ import type { TaskCount } from './lib/tasks'
 import { useStore } from './store'
 
 // Halaman utama (menu sidebar). Aplikasi selalu dibuka di Dashboard.
-export type Mode = 'home' | 'servers' | 'tasks' | 'report'
+export type Mode = 'home' | 'servers' | 'tasks' | 'report' | 'notes'
 
 function readPref(key: string): string | null {
   try {
