@@ -225,7 +225,7 @@ export async function getIssue(cfg: RmConfig, fetchFn: FetchFn, id: number, meId
   }
   return {
     issue,
-    journals: normalizeJournals(raw.journals, statuses),
+    journals: normalizeJournals(raw.journals, statuses, issue.fields),
     log: normalizeLog(raw.journals, statuses),
     allowedStatuses: normalizeStatuses({ issue_statuses: raw.allowed_statuses }),
     attachments: normalizeAttachments(raw.attachments),

@@ -1167,6 +1167,25 @@ button {
   border-top: 1px solid var(--border);
 }
 
+/* Rincian perubahan field di riwayat, satu baris per field. */
+.journal-changes {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.journal-changes i {
+  font-style: normal;
+  font-weight: 600;
+}
+
+.journal-changes del {
+  color: var(--muted);
+}
+
 .task-actions {
   display: flex;
   flex-direction: column;

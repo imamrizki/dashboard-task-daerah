@@ -1,7 +1,7 @@
 import { ExternalLink, Pencil, Server } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { issueUrl } from '../../shared/redmine'
-import type { RmIssueDetail, RmIssueMeta, RmRelated } from '../../shared/types'
+import type { RmChange, RmIssueDetail, RmIssueMeta, RmOption, RmRelated } from '../../shared/types'
 import { fmtDay, keyFields } from '../lib/taskFields'
 import { useTaskRows } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
@@ -50,6 +50,57 @@ function RelatedList({ title, items, onOpen }: { title: string; items: RmRelated
 }
 
 // hidden: modal milik menu lain (diparkir). Tetap terpasang agar isian Edit, scroll, dan detail tidak hilang.
+type Names = Record<NonNullable<RmChange['ref']>, Map<string, string>>
+
+const showValue = (c: RmChange, v: string, names: Names) => {
+  if (c.ref) return names[c.ref].get(v) ?? `#${v}`
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtDay(v) : v
+}
+
+// Rincian perubahan gaya Redmine: "Field diubah dari X menjadi Y", "Field diisi Y", "Field dihapus (X)".
+export function JournalChanges({ changes, names }: { changes: RmChange[]; names: Names }) {
+  return (
+    <ul className="journal-changes small">
+      {changes.map((c, i) => {
+        const from = c.from && showValue(c, c.from, names)
+        const to = c.to && showValue(c, c.to, names)
+        return (
+          <li key={i}>
+            <b>{c.label}</b>{' '}
+            {c.attachment ? (
+              to ? (
+                <>
+                  ditambahkan: <i>{to}</i>
+                </>
+              ) : (
+                <>
+                  dihapus: <del>{from}</del>
+                </>
+              )
+            ) : c.long ? (
+              'diubah'
+            ) : from && to ? (
+              <>
+                diubah dari <del>{from}</del> menjadi <i>{to}</i>
+              </>
+            ) : to ? (
+              <>
+                diisi <i>{to}</i>
+              </>
+            ) : from ? (
+              <>
+                dihapus (<del>{from}</del>)
+              </>
+            ) : (
+              'diubah'
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolean }) {
   const baseUrl = useRm((s) => s.settings?.baseUrl ?? '')
   const closeTask = useRm((s) => s.openTask)
@@ -114,6 +165,22 @@ export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolea
     setMode('servers')
     closeTask(null)
   }
+
+  // Nama untuk id di riwayat (penugasan, prioritas, tracker, versi, proyek). Pengguna dan proyek juga dikumpulkan dari
+  // penulis riwayat dan task lain yang sudah dimuat, karena daftar anggota proyek bisa tidak lengkap (grup, mantan anggota).
+  const names = useMemo(() => {
+    const users = new Map<string, string>()
+    const projects = new Map<string, string>()
+    for (const r of rows) {
+      projects.set(String(r.issue.projectId), r.issue.projectName)
+      if (r.issue.assignedTo) users.set(String(r.issue.assignedTo.id), r.issue.assignedTo.name)
+    }
+    for (const j of detail?.journals ?? []) users.set(String(j.user.id), j.user.name)
+    if (issue) projects.set(String(issue.projectId), issue.projectName)
+    for (const u of meta?.users ?? []) users.set(String(u.id), u.name)
+    const of = (list: RmOption[] | undefined) => new Map((list ?? []).map((o) => [String(o.id), o.name]))
+    return { user: users, project: projects, priority: of(meta?.priorities), tracker: of(meta?.trackers), version: of(meta?.versions) }
+  }, [rows, detail, meta, issue])
 
   const fieldsShown = keyFields(detail?.issue.fields ?? []).filter((f) => f.value !== '')
 
@@ -228,7 +295,7 @@ export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolea
                   <div className="muted small">
                     <b>{j.user.name}</b> · {fmtTime(j.createdOn)}
                   </div>
-                  {j.changes.length > 0 && <div className="small">{j.changes.join(' · ')}</div>}
+                  {j.changes.length > 0 && <JournalChanges changes={j.changes} names={names} />}
                   {j.notes && <RichText className="journal-notes" text={j.notes} attachments={detail.attachments} onIssue={closeTask} />}
                 </article>
               ))}

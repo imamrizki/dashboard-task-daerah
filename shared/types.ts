@@ -384,8 +384,21 @@ export interface RmJournal {
   user: RmRef
   notes: string
   createdOn: string
-  // Perubahan field, mis. "Status: In Progress -> Ready to test".
-  changes: string[]
+  // Rincian perubahan field pada entri ini.
+  changes: RmChange[]
+}
+
+// Satu perubahan field di riwayat. from/to kosong berarti nilai tidak ada (diisi / dihapus).
+export interface RmChange {
+  label: string
+  from: string
+  to: string
+  // Nilai berupa id yang namanya diresolusi di renderer dari meta proyek.
+  ref?: 'user' | 'priority' | 'tracker' | 'version' | 'project'
+  // Teks panjang (mis. deskripsi): nilai tidak ditampilkan, cukup "diubah".
+  long?: boolean
+  // Lampiran: to = nama berkas baru, from = nama berkas yang dihapus.
+  attachment?: boolean
 }
 
 export interface RmAttachment {

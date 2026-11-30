@@ -93,8 +93,42 @@ describe('normalizeJournals', () => {
       ],
       statuses
     )
-    expect(j[0]!.changes).toEqual(['Status: In Progress → Ready to test'])
+    expect(j[0]!.changes).toEqual([{ label: 'Status', from: 'In Progress', to: 'Ready to test' }])
     expect(j[0]!.user.name).toBe('QA Satu')
+  })
+
+  it('merinci custom field, atribut ber-id, deskripsi, dan lampiran', () => {
+    const j = normalizeJournals(
+      [
+        {
+          id: 2,
+          user: { id: 7, name: 'Triana' },
+          notes: '',
+          created_on: '2026-11-25T01:16:00Z',
+          details: [
+            { property: 'cf', name: '41', old_value: '', new_value: '2026-11-27' },
+            { property: 'cf', name: '42', old_value: '10:00', new_value: '14:00' },
+            { property: 'cf', name: '99', old_value: 'a', new_value: '' },
+            { property: 'attr', name: 'assigned_to_id', old_value: '5', new_value: '9' },
+            { property: 'attr', name: 'description', old_value: 'lama', new_value: 'baru' },
+            { property: 'attachment', name: '700', new_value: 'bukti.png' }
+          ]
+        }
+      ],
+      statuses,
+      [
+        { id: 41, name: 'Tanggal Deploy' },
+        { id: 42, name: 'Jam Deploy' }
+      ]
+    )
+    expect(j[0]!.changes).toEqual([
+      { label: 'Tanggal Deploy', from: '', to: '2026-11-27' },
+      { label: 'Jam Deploy', from: '10:00', to: '14:00' },
+      { label: 'Custom field #99', from: 'a', to: '' },
+      { label: 'Ditugaskan ke', from: '5', to: '9', ref: 'user' },
+      { label: 'Deskripsi', from: '', to: '', long: true },
+      { label: 'Lampiran', from: '', to: 'bukti.png', attachment: true }
+    ])
   })
 })
 
@@ -306,11 +340,21 @@ describe('statusRank', () => {
 describe('lampiran', () => {
   it('normalisasi daftar lampiran, abaikan entri rusak', () => {
     const out = normalizeAttachments([
-      { id: 5, filename: 'bukti.png', filesize: 2048, content_type: 'image/png', description: 'Layar', author: { id: 1, name: 'A  B' }, created_on: '2026-11-17T01:00:00Z' },
+      {
+        id: 5,
+        filename: 'bukti.png',
+        filesize: 2048,
+        content_type: 'image/png',
+        description: 'Layar',
+        author: { id: 1, name: 'A  B' },
+        created_on: '2026-11-17T01:00:00Z'
+      },
       { filename: 'tanpa-id.pdf' },
       null
     ])
-    expect(out).toEqual([{ id: 5, filename: 'bukti.png', size: 2048, contentType: 'image/png', description: 'Layar', author: 'A B', createdOn: '2026-11-17T01:00:00Z' }])
+    expect(out).toEqual([
+      { id: 5, filename: 'bukti.png', size: 2048, contentType: 'image/png', description: 'Layar', author: 'A B', createdOn: '2026-11-17T01:00:00Z' }
+    ])
     expect(normalizeAttachments(undefined)).toEqual([])
   })
 
@@ -348,8 +392,25 @@ describe('relasi task', () => {
 
   it('menggabungkan ringkasan task; id tak terbaca tetap muncul', async () => {
     const { buildRelated } = await import('./redmine')
-    const issues = [{ id: 20, subject: 'Terkait', tracker: { id: 1, name: 'Support' }, project: { id: 2, name: 'P' }, status: { id: 5, name: 'Closed' }, due_date: '2026-11-17', done_ratio: 100 }]
-    const out = buildRelated([{ id: 20, relation: 'Related to' }, { id: 99, relation: 'Blocks' }], issues, [{ id: 5, name: 'Closed', closed: true }])
+    const issues = [
+      {
+        id: 20,
+        subject: 'Terkait',
+        tracker: { id: 1, name: 'Support' },
+        project: { id: 2, name: 'P' },
+        status: { id: 5, name: 'Closed' },
+        due_date: '2026-11-17',
+        done_ratio: 100
+      }
+    ]
+    const out = buildRelated(
+      [
+        { id: 20, relation: 'Related to' },
+        { id: 99, relation: 'Blocks' }
+      ],
+      issues,
+      [{ id: 5, name: 'Closed', closed: true }]
+    )
     expect(out[0]).toMatchObject({ id: 20, subject: 'Terkait', status: 'Closed', closed: true, dueDate: '2026-11-17', doneRatio: 100 })
     expect(out[1]).toMatchObject({ id: 99, subject: '', status: '', closed: false, dueDate: null })
   })

@@ -4,6 +4,7 @@ import {
   DEFAULT_REDMINE_SETTINGS,
   type RedmineSettings,
   type RmAttachment,
+  type RmChange,
   type RmIssue,
   type RmJournal,
   type RmRef,
@@ -103,40 +104,73 @@ export function normalizeStatuses(raw: unknown): RmStatus[] {
   return out
 }
 
-const JOURNAL_LABEL: Record<string, string> = {
-  assigned_to_id: 'Penugasan diubah',
-  priority_id: 'Prioritas diubah',
-  fixed_version_id: 'Versi diubah',
-  tracker_id: 'Tracker diubah',
-  project_id: 'Proyek dipindah',
-  subject: 'Subject diubah',
-  description: 'Deskripsi diubah',
-  estimated_hours: 'Estimasi jam diubah',
-  parent_id: 'Parent task diubah'
+// Label atribut bawaan Redmine pada riwayat, beserta jenis id yang perlu diresolusi namanya.
+const ATTR: Record<string, { label: string; ref?: RmChange['ref']; long?: boolean }> = {
+  status_id: { label: 'Status' },
+  assigned_to_id: { label: 'Ditugaskan ke', ref: 'user' },
+  priority_id: { label: 'Prioritas', ref: 'priority' },
+  fixed_version_id: { label: 'Target version', ref: 'version' },
+  tracker_id: { label: 'Tracker', ref: 'tracker' },
+  project_id: { label: 'Proyek', ref: 'project' },
+  category_id: { label: 'Kategori' },
+  subject: { label: 'Subject' },
+  description: { label: 'Deskripsi', long: true },
+  start_date: { label: 'Start date' },
+  due_date: { label: 'Due date' },
+  done_ratio: { label: '% Done' },
+  estimated_hours: { label: 'Estimasi waktu (jam)' },
+  parent_id: { label: 'Parent task' },
+  is_private: { label: 'Privat' }
 }
 
-export function normalizeJournals(raw: unknown, statuses: RmStatus[]): RmJournal[] {
+const MAX_CHANGE_VALUE = 300
+
+// raw = journals; fields = custom field task (untuk nama field "cf" yang hanya berupa id).
+export function normalizeJournals(raw: unknown, statuses: RmStatus[], fields: { id: number; name: string }[] = []): RmJournal[] {
   if (!Array.isArray(raw)) return []
-  const statusName = (v: unknown) => statuses.find((s) => String(s.id) === str(v))?.name || str(v) || '-'
+  const statusName = (v: unknown) => (str(v) ? statuses.find((s) => String(s.id) === str(v))?.name || str(v) : '')
+  const cfName = (v: string) => fields.find((f) => String(f.id) === v)?.name || `Custom field #${v}`
+  const clip = (v: unknown) => {
+    const s = str(v).trim()
+    return s.length > MAX_CHANGE_VALUE ? `${s.slice(0, MAX_CHANGE_VALUE)}…` : s
+  }
   const out: RmJournal[] = []
   for (const j of raw) {
     const r = rec(j)
     const id = r ? num(r.id) : null
     const user = r ? ref(r.user) : null
     if (!r || id === null || !user) continue
-    const changes: string[] = []
+    const changes: RmChange[] = []
     if (Array.isArray(r.details)) {
       for (const d of r.details) {
         const x = rec(d)
         if (!x) continue
         const name = str(x.name)
-        if (x.property === 'cf') changes.push('Custom field diubah')
-        else if (x.property === 'attachment') changes.push('Lampiran ditambahkan')
-        else if (name === 'status_id') changes.push(`Status: ${statusName(x.old_value)} → ${statusName(x.new_value)}`)
-        else if (name === 'done_ratio') changes.push(`% Done: ${str(x.old_value) || '0'} → ${str(x.new_value) || '0'}`)
-        else if (name === 'due_date' || name === 'start_date') {
-          changes.push(`${name === 'due_date' ? 'Due date' : 'Start date'}: ${str(x.old_value) || '-'} → ${str(x.new_value) || '-'}`)
-        } else changes.push(JOURNAL_LABEL[name] ?? `${name} diubah`)
+        if (x.property === 'cf') {
+          // Teks multi-baris di custom field diperlakukan seperti deskripsi.
+          const long = /\n/.test(str(x.old_value)) || /\n/.test(str(x.new_value))
+          changes.push({ label: cfName(name), from: long ? '' : clip(x.old_value), to: long ? '' : clip(x.new_value), ...(long ? { long } : {}) })
+        } else if (x.property === 'attachment') {
+          changes.push({ label: 'Lampiran', from: clip(x.old_value), to: clip(x.new_value), attachment: true })
+        } else if (x.property === 'relation') {
+          changes.push({
+            label: `Relasi (${name.replace(/_/g, ' ')})`,
+            from: str(x.old_value) ? `#${str(x.old_value)}` : '',
+            to: str(x.new_value) ? `#${str(x.new_value)}` : ''
+          })
+        } else if (name === 'status_id') {
+          changes.push({ label: 'Status', from: statusName(x.old_value), to: statusName(x.new_value) })
+        } else {
+          const a = ATTR[name]
+          const long = a?.long === true
+          changes.push({
+            label: a?.label ?? name,
+            from: long ? '' : clip(x.old_value),
+            to: long ? '' : clip(x.new_value),
+            ...(a?.ref ? { ref: a.ref } : {}),
+            ...(long ? { long } : {})
+          })
+        }
       }
     }
     // Catatan privat tidak ditampilkan kecuali server memang mengirimnya; tetap hanya teks.
