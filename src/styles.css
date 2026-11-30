@@ -2656,3 +2656,130 @@ svg.lucide.big-ok {
 .modal *::-webkit-scrollbar-track {
   margin-block: 10px;
 }
+
+/* ---- Rincian Poin per hari ---- */
+/* Header, navigasi hari, dan ringkasan tetap; hanya daftar task yang di-scroll. */
+.modal.points-modal {
+  width: min(760px, 100%);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.points-modal .points-list {
+  flex: 1;
+  min-height: 0;
+}
+
+.points-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.points-head h2 {
+  font-size: 16px;
+  margin: 0 0 2px;
+}
+
+.points-head p {
+  margin: 0;
+}
+
+.points-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px 0;
+}
+
+.points-day {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.points-sum {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 20px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.points-figures {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.points-figures b {
+  font-size: 22px;
+}
+
+.points-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.points-bar .done {
+  background: var(--accent-green);
+}
+
+.points-bar .open {
+  background: var(--accent-purple);
+  opacity: 0.6;
+}
+
+.points-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+}
+
+.points-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.points-list .action-item {
+  padding: 10px 20px;
+}
+
+.points-val {
+  flex: none;
+  width: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+
+.points-val b {
+  font-size: 18px;
+}
+
+.points-split {
+  color: var(--accent-purple);
+}
+
+.points-split .here {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.points-start {
+  flex: none;
+  white-space: nowrap;
+}

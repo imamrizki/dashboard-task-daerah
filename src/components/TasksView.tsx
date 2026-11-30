@@ -3,8 +3,10 @@ import { useMemo, useState } from 'react'
 import type { Bucket } from '../../shared/redmine'
 import { productName, statusRank } from '../../shared/redmine'
 import { deploysOn, inDateRange, slaBreached, slaOver, slaWarn, sortRows, sumPoints, type TaskRow } from '../lib/tasks'
+import { fmtPts, pointsInRange, useDayPoints } from '../lib/points'
 import { useTaskRows, useToday } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
+import { PointsDialog } from './PointsDialog'
 import { fmtDateTime as fmtDate, fmtDue, fmtTime, Kpi, SlaCell, trackerClass } from './taskBits'
 
 const BUCKETS: { id: Bucket; label: string; hint: string }[] = [
@@ -78,6 +80,9 @@ export function TasksView() {
   const slaCount = tabRows.filter(slaBreached).length
   const slaSettings = settings?.sla
   const shownCount = groups.reduce((n, g) => n + g.count, 0)
+  // Pembagian poin harian dihitung dari semua task (bukan hasil filter), karena kelebihan satu hari mendorong hari berikutnya.
+  const days = useDayPoints(allRows, settings?.sla)
+  const [pointsDay, setPointsDay] = useState<string | null>(null)
 
   if (!settings) return <div className="center">Memuat…</div>
 
@@ -105,11 +110,15 @@ export function TasksView() {
   const slaOverCount = tabRows.filter(slaOver).length
   const slaWarnCount = tabRows.filter(slaWarn).length
   const tabLabel = BUCKETS.find((b) => b.id === bucket)?.label ?? ''
-  // Poin semua task milik saya (bukan antrean grup, bukan Bug Fix) yang lolos filter: selesai = Deployed/Closed, sisanya masih diproses.
+  // Poin task milik saya (bukan antrean grup, bukan Bug Fix). Dengan rentang tanggal: menurut pembagian harian (kapasitas per hari,
+  // kelebihan dibawa ke hari kerja berikutnya). Tanpa rentang: jumlah poin semua task yang lolos filter.
+  const ranged = !!(from || to)
   const myRows = filtered.filter((r) => r.issue.mine && !/bug/i.test(r.issue.tracker))
-  const donePoints = sumPoints(myRows.filter((r) => r.bucket === 'done'))
-  const totalPoints = sumPoints(myRows)
-  const pointsTitle = !from && !to ? 'Poin · semua tanggal' : from === to ? (from === today ? 'Poin hari ini' : `Poin ${fmtDue(from)}`) : 'Poin periode'
+  const pts = ranged
+    ? pointsInRange(days, from || '0000-01-01', to || '9999-12-31')
+    : { total: sumPoints(myRows), done: sumPoints(myRows.filter((r) => r.bucket === 'done')) }
+  const pointsTitle = !ranged ? 'Poin · semua tanggal' : from === to ? (from === today ? 'Poin hari ini' : `Poin ${fmtDue(from)}`) : 'Poin periode'
+  const cap = settings.sla.pointsPerDay
 
   return (
     <>
@@ -178,9 +187,11 @@ export function TasksView() {
         />
         <Kpi
           title={pointsTitle}
-          value={totalPoints}
-          sub={`Selesai ${donePoints} · proses ${totalPoints - donePoints} · ${myRows.length} task`}
+          value={ranged && from === to ? `${fmtPts(pts.total)}/${fmtPts(cap)}` : fmtPts(pts.total)}
+          sub={`Selesai ${fmtPts(pts.done)} · proses ${fmtPts(pts.total - pts.done)}${ranged ? '' : ` · ${myRows.length} task`}`}
           color="var(--accent-green)"
+          onClick={() => setPointsDay(from || to || today)}
+          hint="Lihat task yang masuk poin per hari"
         />
       </section>
 
@@ -309,6 +320,7 @@ export function TasksView() {
           </table>
         </div>
       )}
+      {pointsDay && <PointsDialog days={days} date={pointsDay} today={today} onClose={() => setPointsDay(null)} />}
     </>
   )
 }

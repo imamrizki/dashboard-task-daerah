@@ -1,9 +1,11 @@
 import { ArrowRight, BarChart3, CalendarClock, ChartBar, Lock, LockOpen, RefreshCw, Settings, ShieldCheck } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { Bucket } from '../../shared/redmine'
 import { isReadyEntry } from '../lib/hosts'
 import { computeKpis } from '../lib/data'
-import { deploysOn, inDateRange, isBugFix, slaOver, slaWarn, sortRows, sumPoints, type TaskRow } from '../lib/tasks'
+import { fmtPts, useDayPoints } from '../lib/points'
+import { deploysOn, slaOver, slaWarn, sortRows, type TaskRow } from '../lib/tasks'
+import { PointsDialog } from './PointsDialog'
 import { useTaskRows, useToday } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
 import { useStore } from '../store'
@@ -50,10 +52,13 @@ export function HomeView() {
     .sort((a, b) => urgency(a.r) - urgency(b.r) || a.i - b.i)
     .map((x) => x.r)
   const deploys = deploysOn(rows, today).sort((a, b) => a.issue.deployTime.localeCompare(b.issue.deployTime))
-  // Poin hari ini: task milik saya (bukan Bug Fix) dengan Start date hari ini, sama seperti kartu Poin di halaman Task.
-  const todayRows = rows.filter((r) => r.issue.mine && !isBugFix(r.issue) && inDateRange(r.issue, 'startDate', today, today))
-  const donePoints = sumPoints(todayRows.filter((r) => r.bucket === 'done'))
-  const totalPoints = sumPoints(todayRows)
+  // Poin hari ini menurut pembagian harian (kapasitas per hari; kelebihan dibawa ke hari kerja berikutnya).
+  const days = useDayPoints(rows, rmSettings?.sla)
+  const todayPts = days.get(today)
+  const donePoints = todayPts?.done ?? 0
+  const totalPoints = todayPts?.total ?? 0
+  const cap = rmSettings?.sla.pointsPerDay ?? 8
+  const [pointsOpen, setPointsOpen] = useState(false)
 
   const goTasks = (b: Bucket = 'mine') => {
     setBucket(b)
@@ -97,10 +102,11 @@ export function HomeView() {
             )}
             <Kpi
               title="Poin Hari Ini"
-              value={`${donePoints}/${totalPoints}`}
-              sub="Selesai / total (tanpa Bug Fix)"
+              value={`${fmtPts(donePoints)}/${fmtPts(totalPoints)}`}
+              sub={`Selesai / total · kapasitas ${fmtPts(cap)} · ${todayPts?.slices.length ?? 0} task`}
               color="var(--accent-purple)"
-              onClick={() => goTasks('mine')}
+              onClick={() => setPointsOpen(true)}
+              hint="Lihat task yang masuk poin hari ini"
             />
             <Kpi
               title="Deploy Hari Ini"
@@ -288,6 +294,7 @@ export function HomeView() {
           </section>
         </div>
       </div>
+      {pointsOpen && <PointsDialog days={days} date={today} today={today} onClose={() => setPointsOpen(false)} />}
     </div>
   )
 }

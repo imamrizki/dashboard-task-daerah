@@ -272,6 +272,8 @@ export interface SlaSettings {
   // Kategori Enhancement bila Estimated time kosong: Poin <= minorMax -> Minor, <= mediumMax -> Medium, selebihnya Major. null = belum dipetakan.
   poinMinorMax: number | null
   poinMediumMax: number | null
+  // Kapasitas Poin per hari kerja; kelebihan poin task dibawa ke hari kerja berikutnya.
+  pointsPerDay: number
 }
 
 // Satu perubahan dari riwayat task yang relevan untuk SLA. Untuk assignee, from/to berisi id (string kosong = tidak ada).
@@ -327,7 +329,8 @@ export const DEFAULT_REDMINE_SETTINGS: RedmineSettings = {
     warnPercent: 80,
     pauseStatuses: ['Pending', 'Feedback', 'Request for FAT', 'FAT', 'Finish FAT'],
     poinMinorMax: null,
-    poinMediumMax: null
+    poinMediumMax: null,
+    pointsPerDay: 8
   }
 }
 

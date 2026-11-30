@@ -559,7 +559,9 @@ export function sanitizeSla(input: unknown): SlaSettings {
     warnPercent: intIn(s.warnPercent, 10, 100, d.warnPercent),
     pauseStatuses: nameList(s.pauseStatuses, d.pauseStatuses),
     poinMinorMax: optNum(s.poinMinorMax),
-    poinMediumMax: optNum(s.poinMediumMax)
+    poinMediumMax: optNum(s.poinMediumMax),
+    pointsPerDay:
+      typeof s.pointsPerDay === 'number' && Number.isFinite(s.pointsPerDay) && s.pointsPerDay >= 0.5 && s.pointsPerDay <= 100 ? s.pointsPerDay : d.pointsPerDay
   }
 }
 

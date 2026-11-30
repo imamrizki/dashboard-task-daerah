@@ -229,6 +229,10 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
               Peringatan "hampir habis" pada (% batas)
               <input type="number" min={10} max={100} value={sla.warnPercent} onChange={(e) => setSla('warnPercent', Number(e.target.value))} />
             </label>
+            <label>
+              Kapasitas Poin per hari kerja
+              <input type="number" min={0.5} max={100} step="any" value={sla.pointsPerDay} onChange={(e) => setSla('pointsPerDay', Number(e.target.value))} />
+            </label>
           </div>
           <div className="row">
             <label>
