@@ -1,7 +1,7 @@
 {
   "name": "dashboard-daerah",
   "productName": "Dashboard Akses Daerah",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "Dashboard akses daerah & server (Electron + React)",
   "main": "./out/main/index.js",
@@ -12,12 +12,15 @@
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "test": "vitest run",
     "dist": "electron-vite build && electron-builder --win",
-    "dist:dir": "electron-vite build && electron-builder --win --dir"
+    "dist:dir": "electron-vite build && electron-builder --win --dir",
+    "release": "npm run dist && node scripts/release.cjs",
+    "release:upload": "node scripts/release.cjs"
   },
   "engines": {
     "node": ">=22.12"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "ssh2": "^1.17.0"
   },
   "devDependencies": {

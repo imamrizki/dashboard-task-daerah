@@ -7,6 +7,7 @@ import type {
   RedmineState,
   RedmineTestInfo,
   RedmineUpdate,
+  UpdateState,
   Result,
   RmIssueDetail,
   RmIssueMeta,
@@ -89,6 +90,16 @@ export interface Api {
     // Unduh ke folder temp, buka di VS Code, unggah balik otomatis saat disimpan.
     edit(sid: string, remotePath: string): Promise<Result<true>>
     events(sid: string): Promise<Result<SftpEvent[]>>
+  }
+  // Pembaruan aplikasi dari server internal.
+  update: {
+    state(): Promise<Result<UpdateState>>
+    check(): Promise<Result<UpdateState>>
+    // Setup: tutup aplikasi, pasang versi baru, buka lagi. Hanya bila status downloaded.
+    install(): Promise<Result<true>>
+    // Portable: buka tautan unduh berkas Portable terbaru di browser.
+    downloadPortable(): Promise<Result<true>>
+    onState(cb: (s: UpdateState) => void): () => void
   }
   // Catatan pribadi (terenkripsi di komputer ini). save menambah/mengganti berdasarkan id.
   notes: {

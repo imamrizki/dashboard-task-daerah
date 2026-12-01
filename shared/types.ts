@@ -508,3 +508,20 @@ export interface RedmineTestInfo {
   user: string
   login: string
 }
+
+// ---- Pembaruan aplikasi (electron-updater, server generic) ----
+
+export type UpdateStatus = 'disabled' | 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'downloaded' | 'error'
+
+export interface UpdateState {
+  status: UpdateStatus
+  current: string
+  // Versi terbaru di server (bila diketahui).
+  latest: string | null
+  // Persen unduhan 0-100 saat status downloading.
+  percent: number | null
+  // Versi Portable tidak bisa memasang sendiri: hanya diberi tautan unduh.
+  portable: boolean
+  checkedAt: string | null
+  error: string | null
+}

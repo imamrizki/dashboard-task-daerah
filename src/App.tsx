@@ -24,6 +24,8 @@ import { computeKpis, filterItems, groupByProduct } from './lib/data'
 import { countByKey, slaOver } from './lib/tasks'
 import { useTaskRows } from './lib/useTaskRows'
 import { useNotes } from './notesStore'
+import { useUpdate } from './updateStore'
+import { UpdateBanner } from './components/UpdateBanner'
 import { useRm } from './rmStore'
 import { useStore } from './store'
 
@@ -48,6 +50,7 @@ export function App() {
     void init()
     void useRm.getState().init()
     void useNotes.getState().load()
+    useUpdate.getState().init()
   }, [init])
 
   // Hitungan task per kartu server (badge); dihitung ulang saat data task/daerah/pemetaan berubah.
@@ -93,6 +96,7 @@ export function App() {
     <div className={`shell ${rm.navCollapsed ? 'nav-collapsed' : ''}`}>
       <Sidebar taskCount={rm.state?.configured ? myOpen.length : null} taskAlert={myAlert} />
       <main className="app">
+        <UpdateBanner />
         <header className="topbar">
           <div className="page-title">
             <h1>{page.title}</h1>

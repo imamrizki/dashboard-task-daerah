@@ -63,6 +63,13 @@ const api: Api = {
     test: (ids) => invoke('vault:test', ids),
     forgetHostKey: (id) => invoke('vault:forgetHostKey', id)
   },
+  update: {
+    state: () => invoke('update:state'),
+    check: () => invoke('update:check'),
+    install: () => invoke('update:install'),
+    downloadPortable: () => invoke('update:downloadPortable'),
+    onState: (cb) => subscribe('update:state', cb)
+  },
   notes: {
     list: () => invoke('notes:list'),
     save: (note) => invoke('notes:save', note),

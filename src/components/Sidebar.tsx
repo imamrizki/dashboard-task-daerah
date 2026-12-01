@@ -8,6 +8,7 @@ import {
   NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   Server,
   Settings,
   Sun,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNotes } from '../notesStore'
+import { useUpdate } from '../updateStore'
 import { useRm, type Mode } from '../rmStore'
 import { useStore } from '../store'
 
@@ -48,6 +50,16 @@ export function Sidebar({ taskCount, taskAlert }: { taskCount: number | null; ta
   const vaultAt = useStore((s) => s.vaultAt)
   const { toggleTheme, openSettings, openVault } = useStore.getState()
   const unlocked = !!vault?.unlocked
+  const upd = useUpdate((s) => s.state)
+  const checkUpdate = useUpdate((s) => s.check)
+  const updBusy = upd?.status === 'checking' || upd?.status === 'downloading'
+  const updReady = upd?.status === 'downloaded' || (upd?.status === 'available' && !!upd.portable)
+  const updTitle = !upd
+    ? ''
+    : updReady
+      ? `Versi ${upd.latest} tersedia (lihat banner di atas halaman)`
+      : `Versi ${upd.current}. Klik untuk memeriksa pembaruan.` +
+        (upd.checkedAt ? ` Terakhir diperiksa ${new Date(upd.checkedAt).toLocaleString('id-ID')}.` : '')
   const noteCount = useNotes((s) => (s.loaded ? s.notes.filter((n) => !n.archived && (n.title.trim() || n.body.trim())).length : 0))
   const [, tick] = useState(0)
 
@@ -69,6 +81,14 @@ export function Sidebar({ taskCount, taskAlert }: { taskCount: number | null; ta
             <span className="muted small">Task Daerah &amp; Server</span>
           </div>
         )}
+        <button
+          className="side-collapse"
+          onClick={toggleNav}
+          title={collapsed ? 'Lebarkan menu' : 'Ciutkan menu'}
+          aria-label={collapsed ? 'Lebarkan menu' : 'Ciutkan menu'}
+        >
+          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+        </button>
       </div>
 
       <nav className="side-nav">
@@ -113,15 +133,17 @@ export function Sidebar({ taskCount, taskAlert }: { taskCount: number | null; ta
           <Settings />
           {!collapsed && <span className="side-label">Pengaturan</span>}
         </button>
-        <button
-          className="side-item"
-          onClick={toggleNav}
-          title={collapsed ? 'Lebarkan menu' : 'Ciutkan menu'}
-          aria-label={collapsed ? 'Lebarkan menu' : 'Ciutkan menu'}
-        >
-          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-          {!collapsed && <span className="side-label">Ciutkan</span>}
-        </button>
+        {upd && upd.status !== 'disabled' && (
+          <button className="side-item side-version" onClick={() => void checkUpdate()} disabled={updBusy} title={updTitle}>
+            <RefreshCw className={updBusy ? 'spin' : ''} />
+            {!collapsed && (
+              <span className="side-label">
+                {upd.status === 'checking' ? 'Memeriksa…' : upd.status === 'downloading' ? `Mengunduh ${upd.percent ?? 0}%` : `Versi ${upd.current}`}
+              </span>
+            )}
+            {updReady && <span className="side-badge">Baru</span>}
+          </button>
+        )}
       </div>
     </aside>
   )

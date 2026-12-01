@@ -4,6 +4,7 @@ import { registerIpc } from '../ipc'
 import { isSafeExternal, openExternal } from '../services/external'
 import * as Redmine from '../services/redmineService'
 import { manager } from '../services/sftpService'
+import * as Updater from '../services/updater'
 import { syncTray } from './tray'
 
 const DEV_URL = process.env['ELECTRON_RENDERER_URL']
@@ -105,10 +106,14 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false))
     if (app.isPackaged) Menu.setApplicationMenu(null)
-    registerIpc(applyRedmineSettings)
+    // Sebelum installer pembaruan dijalankan: jangan sembunyikan jendela ke tray, benar-benar keluar.
+    registerIpc(applyRedmineSettings, () => {
+      quitting = true
+    })
     createWindow()
     applyRedmineSettings()
     Redmine.start({ showWindow })
+    Updater.start(showWindow)
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
     })
@@ -118,6 +123,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => {
     quitting = true
     Redmine.stop()
+    Updater.stop()
     manager.closeAll()
   })
 

@@ -46,6 +46,12 @@ electronFuses:
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
 
+# Server pembaruan (folder web). latest.yml dibuat oleh build; diunggah oleh `npm run release`.
+# Harus sama dengan UPDATE_URL di electron/services/updater.ts.
+publish:
+  provider: generic
+  url: http://10.168.26.7/dashboard-daerah-update/
+
 win:
   icon: resources/icon.ico
   target:

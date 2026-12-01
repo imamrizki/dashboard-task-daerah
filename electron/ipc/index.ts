@@ -2,6 +2,7 @@ import { BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, type IpcMainI
 import { writeFileSync } from 'node:fs'
 import type { HostProbe, RedmineSettings, RedmineSettingsInput, RedmineUpdate, Result, SettingsInput, SftpConnectReq, VaultPatch } from '../../shared/types'
 import * as N from '../services/notesService'
+import * as U from '../services/updater'
 import * as RF from '../services/redmineFiles'
 import * as R from '../services/redmineService'
 import * as SR from '../services/slaReportService'
@@ -39,7 +40,7 @@ function handle<A extends unknown[], T>(channel: string, fn: (e: IpcMainInvokeEv
   })
 }
 
-export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void): void {
+export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void, beforeUpdateInstall: () => void): void {
   V.startVaultTimers()
   SF.manager.startIdleTimer()
   handle('settings:get', () => getView())
@@ -61,7 +62,8 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void): voi
 
   handle('clipboard:writeRich', async (_e, text: string, html?: string) => {
     if (typeof text !== 'string' || text.length > MAX_CLIPBOARD_RICH) throw new AppError('INVALID', 'Teks terlalu panjang untuk disalin.')
-    if (html !== undefined && (typeof html !== 'string' || html.length > MAX_CLIPBOARD_RICH)) throw new AppError('INVALID', 'HTML terlalu panjang untuk disalin.')
+    if (html !== undefined && (typeof html !== 'string' || html.length > MAX_CLIPBOARD_RICH))
+      throw new AppError('INVALID', 'HTML terlalu panjang untuk disalin.')
     // Satu item berisi teks biasa + HTML: aplikasi yang mendukung format kaya (Word, Outlook) memakai HTML-nya.
     if (html) await clipboard.write([new ClipboardItem({ 'text/plain': text, 'text/html': html })])
     else await clipboard.writeText(text)
@@ -118,6 +120,11 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void): voi
   handle('redmine:report:generate', (_e, req: ReportRequest) => SR.generate(req))
   handle('redmine:report:cancel', () => (SR.cancel(), true as const))
   handle('redmine:report:export', (e) => SR.exportXlsx(BrowserWindow.fromWebContents(e.sender)))
+
+  handle('update:state', () => U.getState())
+  handle('update:check', () => U.check(true))
+  handle('update:install', () => (U.install(beforeUpdateInstall), true as const))
+  handle('update:downloadPortable', async () => (await U.downloadPortable(), true as const))
 
   handle('notes:list', () => N.list())
   handle('notes:save', (_e, note: unknown) => N.save(note))
