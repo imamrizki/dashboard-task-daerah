@@ -533,6 +533,8 @@ tbody tr:hover {
   left: 50%;
   bottom: 24px;
   transform: translate(-50%, 20px);
+  /* Di atas semua lapisan (modal 10–20, lightbox 60) agar pemberitahuan tetap terlihat saat modal terbuka. */
+  z-index: 1000;
   padding: 8px 16px;
   background: var(--panel-2);
   border: 1px solid var(--border);

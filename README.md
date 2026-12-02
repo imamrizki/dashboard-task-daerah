@@ -8,31 +8,113 @@ dan file manager SFTP, serta memantau task Redmine pribadi beserta SLA-nya.
 Persyaratan: Windows 10/11 x64. Tidak butuh Node.js. Untuk fitur Terminal butuh **OpenSSH Client** (fitur opsional Windows,
 umumnya sudah ada). Windows Terminal opsional. "Edit di VS Code" butuh perintah `code` di PATH.
 
-Ambil salah satu dari folder `release/`:
+Unduh versi terbaru dari server pembaruan internal (jaringan kantor/VPN):
 
-- **`DashboardAksesDaerah-<versi>-Setup.exe`**: installer per-pengguna (tanpa hak administrator), bisa memilih folder dan membuat shortcut.
-- **`DashboardAksesDaerah-<versi>-Portable.exe`**: satu berkas tanpa instalasi.
+- **Installer (disarankan)**: `http://10.168.26.7/dashboard-daerah-update/DashboardAksesDaerah-<versi>-Setup.exe`.
+  Dipasang per-pengguna tanpa hak administrator, bisa memilih folder, dan membuat shortcut. Versi ini **memperbarui diri sendiri**.
+- **Portable**: `http://10.168.26.7/dashboard-daerah-update/DashboardAksesDaerah-<versi>-Portable.exe`.
+  Satu berkas tanpa instalasi. Versi ini hanya memberi tahu bila ada versi baru; berkasnya diganti manual.
+
+Versi terbaru yang ada di server tercantum di `http://10.168.26.7/dashboard-daerah-update/latest.yml` (baris `version:`).
 
 Installer belum ditandatangani, jadi Windows SmartScreen dapat memperingatkan: pilih *More info* lalu *Run anyway*.
-Data pengguna (pengaturan, vault, cache) ada di `%APPDATA%\Dashboard Akses Daerah\` dan tidak dihapus saat uninstall.
+Data pengguna (pengaturan, vault, catatan, cache) ada di `%APPDATA%\Dashboard Akses Daerah\` dan tidak dihapus saat uninstall
+maupun saat pembaruan.
 
-### Membangun installer
+### Pembaruan otomatis
+
+- Aplikasi memeriksa server 15 detik setelah dibuka, lalu setiap 4 jam. Bisa juga diperiksa manual lewat item **Versi** di bagian
+  bawah sidebar.
+- Versi installer mengunduh pembaruan di latar belakang, lalu menampilkan banner **Mulai ulang & perbarui**. Bila diabaikan,
+  pembaruan dipasang saat aplikasi ditutup.
+- Versi Portable menampilkan banner **Unduh versi Portable**.
+- Perangkat yang masih memakai versi **2.0.0 atau lebih lama** belum punya pemeriksa update: pasang installer terbaru sekali secara
+  manual, setelah itu pembaruan berikutnya berjalan otomatis.
+
+## Mode pengembangan
+
+Persyaratan: Node.js >= 22.12 dan Git.
 
 ```bash
 npm install
-npm run dist       # installer NSIS + portable -> release/
+npm run dev          # menjalankan aplikasi dengan hot reload
+npm run typecheck    # pemeriksaan TypeScript (main + renderer)
+npm test             # unit test (vitest)
 ```
 
-### Pengembangan
+Catatan:
 
-```bash
-npm install
-npm run dev        # mode pengembangan
-npm run typecheck
-npm test
-```
+- Di mode pengembangan pemeriksa update **nonaktif** (hanya aktif di aplikasi hasil build). Item Versi di sidebar tampil sebagai
+  `Versi x.y.z (dev)`, dan bila diklik hanya menampilkan pesan bahwa pemeriksaan pembaruan berjalan di aplikasi hasil instalasi.
+- Bila `npm run dev` atau `npm test` gagal dengan Electron berjalan sebagai Node biasa, hapus variabel lingkungan
+  `ELECTRON_RUN_AS_NODE` di terminal tersebut (`Remove-Item Env:ELECTRON_RUN_AS_NODE` di PowerShell).
+- `npm run dist:dir` membangun aplikasi tanpa installer ke `release/win-unpacked/` untuk mencoba hasil build dengan cepat.
 
-Butuh Node.js >= 22.12.
+## Mode release
+
+Rilis = membangun installer lalu mengunggahnya ke server pembaruan. Aplikasi di perangkat lain otomatis mendeteksinya.
+
+| Item | Nilai |
+| --- | --- |
+| Alamat yang dibaca aplikasi | `http://10.168.26.7/dashboard-daerah-update/` (`publish.url` di `electron-builder.yml`) |
+| Folder di server | `/var/www/updates/dashboard-daerah` |
+| SSH | `root@10.168.26.7`, port `11184`, login dengan SSH key |
+
+### Persiapan (sekali per komputer)
+
+1. Pastikan OpenSSH Client tersedia: `ssh -V`.
+2. Public key Anda sudah terdaftar di `~/.ssh/authorized_keys` server. Uji dengan:
+   ```powershell
+   ssh -p 11184 -i $HOME\.ssh\<nama_key> root@10.168.26.7 "echo ok"
+   ```
+3. Bila key bukan key bawaan (`id_ed25519`/`id_rsa`), arahkan skrip ke key tersebut dengan salah satu cara:
+   - setiap kali rilis: `$env:RELEASE_KEY = "$HOME\.ssh\<nama_key>"`, atau
+   - permanen, tambahkan ke `~/.ssh/config`:
+     ```
+     Host 10.168.26.7
+       Port 11184
+       User root
+       IdentityFile ~/.ssh/<nama_key>
+       IdentitiesOnly yes
+     ```
+
+### Langkah rilis
+
+1. Pastikan semua perubahan sudah lolos `npm run typecheck` dan `npm test`, lalu di-commit.
+2. **Naikkan versi** di `package.json`, misalnya `2.1.0` → `2.1.1`. Tanpa ini aplikasi lain tidak akan memperbarui, dan
+   skrip rilis akan menolak mengunggah.
+   ```bash
+   npm version patch --no-git-tag-version   # atau minor / major
+   ```
+3. Bangun dan unggah sekaligus:
+   ```powershell
+   $env:RELEASE_KEY = "$HOME\.ssh\<nama_key>"   # bila perlu (lihat Persiapan)
+   npm run release
+   ```
+   Perintah ini menjalankan `npm run dist` (hasil di `release/`), lalu `scripts/release.cjs` yang:
+   - memeriksa berkas di `release/` lengkap dan `latest.yml` sesuai versi `package.json`;
+   - memeriksa versi di server lebih lama dari versi lokal;
+   - mengunggah `Setup.exe`, `.blockmap`, dan `Portable.exe` lebih dulu, lalu **`latest.yml` paling akhir**, agar perangkat lain
+     tidak melihat versi baru sebelum installernya lengkap;
+   - memastikan lewat HTTP bahwa server sudah menyajikan versi dan ukuran installer yang benar.
+4. Commit perubahan versi dan push, misalnya `git commit -am "Versi 2.1.1"`.
+5. Periksa hasilnya: buka `http://10.168.26.7/dashboard-daerah-update/latest.yml`, lalu klik item **Versi** di sidebar pada
+   aplikasi yang terpasang.
+
+Bila installer sudah dibangun dan hanya perlu diunggah ulang, jalankan `npm run release:upload`. Tambahkan `-- --force` untuk
+tetap mengunggah walau versi di server sama atau lebih baru (misalnya mengganti berkas yang rusak).
+
+Variabel lingkungan opsional untuk skrip rilis: `RELEASE_SSH` (bawaan `root@10.168.26.7`), `RELEASE_PORT` (`11184`),
+`RELEASE_DIR` (`/var/www/updates/dashboard-daerah`), `RELEASE_KEY` (berkas private key).
+
+### Perawatan server
+
+- Berkas versi lama tidak dihapus otomatis. Hapus manual di `/var/www/updates/dashboard-daerah`, tetapi jangan hapus berkas
+  versi yang tercantum di `latest.yml`.
+- Konfigurasi Apache ada di `/etc/httpd/conf.d/dashboard-daerah-update.conf` (Alias `/dashboard-daerah-update/`). Setelah
+  mengubahnya, jalankan `systemctl reload httpd`.
+- Membatalkan rilis yang bermasalah: unggah ulang `latest.yml` versi sebelumnya. Perangkat yang sudah terlanjur memperbarui tetap
+  di versi baru sampai ada versi yang lebih tinggi, jadi perbaikan sebaiknya dirilis sebagai versi berikutnya.
 
 ## Fungsi utama
 
@@ -86,6 +168,9 @@ Server lama yang hanya menawarkan host key ssh-rsa/ssh-dss tetap didukung.
   - sheet *Ringkasan* dengan grafik batang;
   - satu sheet per daerah, dikelompokkan per tracker, berisi blok Status 1–8, Jumlah Test Failed, Total Waktu, dan Total Pengerjaan.
 - Riwayat ticket disimpan di cache terenkripsi, sehingga penyusunan ulang lebih cepat. Batas satu laporan: 6.000 ticket dan rentang 1 tahun.
+
+**Catatan**: catatan pribadi dengan editor Textile (tampilan berdampingan), sematkan, arsip, pencarian, dan salin ke beberapa
+format (teks biasa, Markdown, WhatsApp, Textile, HTML). Tersimpan terenkripsi di komputer ini.
 
 ## Keamanan singkat
 

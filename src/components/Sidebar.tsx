@@ -54,12 +54,15 @@ export function Sidebar({ taskCount, taskAlert }: { taskCount: number | null; ta
   const checkUpdate = useUpdate((s) => s.check)
   const updBusy = upd?.status === 'checking' || upd?.status === 'downloading'
   const updReady = upd?.status === 'downloaded' || (upd?.status === 'available' && !!upd.portable)
+  const updDev = upd?.status === 'disabled'
   const updTitle = !upd
     ? ''
-    : updReady
-      ? `Versi ${upd.latest} tersedia (lihat banner di atas halaman)`
-      : `Versi ${upd.current}. Klik untuk memeriksa pembaruan.` +
-        (upd.checkedAt ? ` Terakhir diperiksa ${new Date(upd.checkedAt).toLocaleString('id-ID')}.` : '')
+    : updDev
+      ? `Versi ${upd.current} (mode pengembangan). Pemeriksaan pembaruan hanya berjalan di aplikasi hasil instalasi.`
+      : updReady
+        ? `Versi ${upd.latest} tersedia (lihat banner di atas halaman)`
+        : `Versi ${upd.current}. Klik untuk memeriksa pembaruan.` +
+          (upd.checkedAt ? ` Terakhir diperiksa ${new Date(upd.checkedAt).toLocaleString('id-ID')}.` : '')
   const noteCount = useNotes((s) => (s.loaded ? s.notes.filter((n) => !n.archived && (n.title.trim() || n.body.trim())).length : 0))
   const [, tick] = useState(0)
 
@@ -133,12 +136,16 @@ export function Sidebar({ taskCount, taskAlert }: { taskCount: number | null; ta
           <Settings />
           {!collapsed && <span className="side-label">Pengaturan</span>}
         </button>
-        {upd && upd.status !== 'disabled' && (
+        {upd && (
           <button className="side-item side-version" onClick={() => void checkUpdate()} disabled={updBusy} title={updTitle}>
             <RefreshCw className={updBusy ? 'spin' : ''} />
             {!collapsed && (
               <span className="side-label">
-                {upd.status === 'checking' ? 'Memeriksa…' : upd.status === 'downloading' ? `Mengunduh ${upd.percent ?? 0}%` : `Versi ${upd.current}`}
+                {upd.status === 'checking'
+                  ? 'Memeriksa…'
+                  : upd.status === 'downloading'
+                    ? `Mengunduh ${upd.percent ?? 0}%`
+                    : `Versi ${upd.current}${updDev ? ' (dev)' : ''}`}
               </span>
             )}
             {updReady && <span className="side-badge">Baru</span>}
