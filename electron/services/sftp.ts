@@ -3,12 +3,15 @@ import { createReadStream, createWriteStream, mkdirSync, rmSync, statSync, unwat
 import { basename, join, posix } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { Client, SFTPWrapper } from 'ssh2'
-import type { SftpEntry, SftpEvent, SftpListing, SftpSession, TransferSummary } from '../../shared/types'
+import type { Readable } from 'node:stream'
+import type { SftpEntry, SftpEvent, SftpListing, SftpSession, SftpTransfer, SftpTransferOp, TransferSummary } from '../../shared/types'
 import { AppError } from './errors'
 import { connectSsh, type ConnectOpts, type KnownHostsStore } from './ssh'
 
 const MAX_EDIT_BYTES = 100 * 1024 * 1024
 const MAX_SESSIONS = 10
+// Antrean transfer per sesi: bila melebihi batas ini, baris selesai yang paling lama dibuang.
+const MAX_TRANSFERS = 100
 const UNSAFE_LOCAL = /["&|<>^%]/
 
 export interface SftpDeps {
@@ -33,6 +36,7 @@ interface Session {
   last: number
   edits: Map<string, EditState>
   events: SftpEvent[]
+  transfers: SftpTransfer[]
   // Nama -> id yang pernah terlihat di listing (SFTP hanya menerima id numerik saat chown).
   users: Map<string, number>
   groups: Map<string, number>
@@ -65,6 +69,7 @@ const cleanPath = (p: unknown): string => {
 
 export class SftpManager {
   private readonly sessions = new Map<string, Session>()
+  private nextTransfer = 1
   private timer: ReturnType<typeof setInterval> | null = null
 
   constructor(private readonly deps: SftpDeps) {}
@@ -91,7 +96,7 @@ export class SftpManager {
       throw new AppError('SFTP', `Subsystem SFTP tidak tersedia: ${(e as Error).message}`)
     }
     const sid = randomBytes(16).toString('hex')
-    const session: Session = { conn, sftp, label, last: Date.now(), users: new Map(), groups: new Map(), edits: new Map(), events: [] }
+    const session: Session = { conn, sftp, label, last: Date.now(), users: new Map(), groups: new Map(), edits: new Map(), events: [], transfers: [] }
     conn.on('close', () => this.sessions.delete(sid))
     this.sessions.set(sid, session)
     let home = '/'
@@ -268,11 +273,13 @@ export class SftpManager {
 
   download(sid: string, remote: string, localPath: string): Promise<void> {
     return guard(async () => {
-      const { sftp } = this.get(sid)
-      const st = await call<{ isDirectory(): boolean }>((cb) => sftp.stat(cleanPath(remote), cb))
+      const session = this.get(sid)
+      const { sftp } = session
+      const st = await call<{ isDirectory(): boolean; size: number }>((cb) => sftp.stat(cleanPath(remote), cb))
       if (st.isDirectory()) throw new AppError('INVALID', 'Tidak bisa mengunduh folder.')
+      const t = this.track(session, 'download', posix.basename(remote), remote, localPath, st.size)
       try {
-        await pipeline(sftp.createReadStream(remote), createWriteStream(localPath))
+        await this.copy(t, sftp.createReadStream(remote), createWriteStream(localPath))
       } catch (e) {
         rmSync(localPath, { force: true }) // jangan tinggalkan berkas setengah jadi
         throw e
@@ -283,16 +290,30 @@ export class SftpManager {
   // Berkas saja; folder dilewati dengan keterangan. Hasil per berkas (satu gagal tidak menghentikan yang lain).
   upload(sid: string, remoteDir: string, localPaths: string[]): Promise<TransferSummary> {
     return guard(async () => {
-      const { sftp } = this.get(sid)
+      const session = this.get(sid)
+      const { sftp } = session
       const dir = cleanPath(remoteDir)
       const summary: TransferSummary = { done: [], failed: [] }
-      for (const local of Array.isArray(localPaths) ? localPaths : []) {
-        const name = basename(String(local))
+      // Semua berkas masuk antrean dulu (menunggu = berjalan dengan 0 byte), lalu diunggah satu per satu.
+      const queued = (Array.isArray(localPaths) ? localPaths : []).map((raw) => {
+        const local = String(raw)
+        const name = basename(local)
+        let size = 0
+        try {
+          size = statSync(local).size
+        } catch {
+          /* dilaporkan saat gilirannya */
+        }
+        return { local, name, t: this.track(session, 'upload', name, local, posix.join(dir, name), size) }
+      })
+      for (const { local, name, t } of queued) {
         try {
           if (!statSync(local).isFile()) throw new Error('Folder tidak didukung (unggah berkas saja).')
-          await pipeline(createReadStream(local), sftp.createWriteStream(posix.join(dir, name)))
+          t.startedAt = Date.now()
+          await this.copy(t, createReadStream(local), sftp.createWriteStream(posix.join(dir, name)))
           summary.done.push(name)
         } catch (e) {
+          this.end(t, (e as Error).message)
           summary.failed.push({ name, error: (e as Error).message })
         }
       }
@@ -320,7 +341,8 @@ export class SftpManager {
       mkdirSync(join(this.deps.editDir, sid, hash), { recursive: true })
 
       unwatchFile(local)
-      await pipeline(sftp.createReadStream(path), createWriteStream(local))
+      const t = this.track(session, 'edit', posix.basename(path), path, local, st.size)
+      await this.copy(t, sftp.createReadStream(path), createWriteStream(local))
 
       session.edits.set(local, { busy: false, again: false })
       watchFile(local, { interval: this.deps.pollMs ?? 700 }, (cur, prev) => {
@@ -353,10 +375,63 @@ export class SftpManager {
         this.syncBack(session, local, remote)
       }
     }
-    pipeline(createReadStream(local), session.sftp.createWriteStream(remote)).then(
+    let size = 0
+    try {
+      size = statSync(local).size
+    } catch {
+      /* gagal dibaca: dilaporkan oleh pipeline */
+    }
+    const t = this.track(session, 'save', posix.basename(remote), local, remote, size)
+    this.copy(t, createReadStream(local), session.sftp.createWriteStream(remote)).then(
       () => finish(true),
       (e: Error) => finish(false, e.message)
     )
+  }
+
+  // ---------- antrean transfer ----------
+
+  private track(session: Session, op: SftpTransferOp, name: string, source: string, dest: string, size: number): SftpTransfer {
+    const t: SftpTransfer = { id: this.nextTransfer++, op, name, source, dest, size, transferred: 0, status: 'running', startedAt: Date.now() }
+    session.transfers.push(t)
+    while (session.transfers.length > MAX_TRANSFERS) {
+      const i = session.transfers.findIndex((x) => x.status !== 'running')
+      if (i < 0) break
+      session.transfers.splice(i, 1)
+    }
+    return t
+  }
+
+  private end(t: SftpTransfer, error?: string): void {
+    if (t.status !== 'running') return
+    t.status = error === undefined ? 'done' : 'error'
+    if (error !== undefined) t.error = error
+    t.endedAt = Date.now()
+  }
+
+  // pipeline sambil menghitung byte yang lewat untuk progres.
+  private async copy(t: SftpTransfer, from: Readable, to: NodeJS.WritableStream): Promise<void> {
+    from.on('data', (chunk: Buffer) => {
+      t.transferred += chunk.length
+      if (t.transferred > t.size) t.size = t.transferred
+    })
+    try {
+      await pipeline(from, to)
+      this.end(t)
+    } catch (e) {
+      this.end(t, (e as Error).message)
+      throw e
+    }
+  }
+
+  // Salinan antrean (terlama dulu) untuk ditampilkan.
+  transfers(sid: string): SftpTransfer[] {
+    return this.get(sid).transfers.map((t) => ({ ...t }))
+  }
+
+  // Membuang baris yang sudah selesai/gagal; yang masih berjalan tetap.
+  clearTransfers(sid: string): void {
+    const s = this.get(sid)
+    s.transfers = s.transfers.filter((t) => t.status === 'running')
   }
 
   events(sid: string): SftpEvent[] {

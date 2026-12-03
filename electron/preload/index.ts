@@ -48,7 +48,9 @@ const api: Api = {
     download: (sid, remote) => invoke('sftp:download', sid, remote),
     upload: (sid, dir, paths) => invoke('sftp:upload', sid, dir, paths),
     edit: (sid, path) => invoke('sftp:edit', sid, path),
-    events: (sid) => invoke('sftp:events', sid)
+    events: (sid) => invoke('sftp:events', sid),
+    transfers: (sid) => invoke('sftp:transfers', sid),
+    clearTransfers: (sid) => invoke('sftp:clearTransfers', sid)
   },
   vault: {
     state: () => invoke('vault:state'),

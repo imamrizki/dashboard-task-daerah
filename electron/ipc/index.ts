@@ -102,6 +102,8 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void, befo
   handle('sftp:upload', (e, sid: string, dir: string, paths?: string[]) => (V.touch(), SF.upload(win(e), sid, dir, paths)))
   handle('sftp:edit', async (_e, sid: string, path: string) => (V.touch(), await SF.manager.edit(sid, path), true as const))
   handle('sftp:events', (_e, sid: string) => SF.manager.events(sid))
+  handle('sftp:transfers', (_e, sid: string) => SF.manager.transfers(sid))
+  handle('sftp:clearTransfers', (_e, sid: string) => (SF.manager.clearTransfers(sid), true as const))
 
   // ---- Redmine ----
   handle('redmine:settings:get', () => R.getView())

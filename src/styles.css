@@ -819,6 +819,127 @@ td.center-cell {
   flex: 1;
 }
 
+/* ---- antrean transfer file manager (mirip panel Queue WinSCP) ---- */
+.fm-queue {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.fm-queue-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: var(--panel-2);
+}
+
+.fm-queue-head .link-btn {
+  gap: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.fm-queue-head button:not(.link-btn) {
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.fm-queue-head svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+
+.fm-queue-body {
+  max-height: 150px;
+  overflow: auto;
+}
+
+.fm-queue table {
+  width: 100%;
+  font-size: 12px;
+  table-layout: fixed;
+}
+
+.fm-queue th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  text-align: left;
+}
+
+.fm-queue th,
+.fm-queue td {
+  padding: 4px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fm-queue th:nth-child(1) {
+  width: 100px;
+}
+.fm-queue th:nth-child(2) {
+  width: 22%;
+}
+.fm-queue th:nth-child(4),
+.fm-queue th:nth-child(5),
+.fm-queue th:nth-child(6) {
+  width: 80px;
+}
+.fm-queue th:nth-child(7) {
+  width: 150px;
+}
+
+.fm-queue .num {
+  text-align: right;
+}
+
+.fm-queue td svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+
+.fm-queue tr.q-done td {
+  opacity: 0.7;
+}
+
+.q-ok {
+  color: var(--ok-text);
+}
+
+.q-err {
+  color: var(--err-text);
+}
+
+.q-bar {
+  position: relative;
+  display: block;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+
+.q-bar > span {
+  display: block;
+  height: 100%;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: width 0.3s;
+}
+
+.q-bar > i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 11px;
+}
+
 .crumbs {
   display: flex;
   flex-wrap: wrap;

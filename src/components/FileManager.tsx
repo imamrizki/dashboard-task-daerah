@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import type { ErrorCode, SftpEntry, SftpSession } from '../../shared/types'
 import { baseName, breadcrumbs, fmtDate, fmtSize, joinPath, parentPath } from '../lib/paths'
 import { useStore, type FmTarget } from '../store'
+import { TransferQueue } from './TransferQueue'
 
 type Phase = 'connecting' | 'creds' | 'ready' | 'failed'
 interface Err {
@@ -115,6 +116,9 @@ export function FileManager({ target }: { target: FmTarget }) {
 
   const sid = session?.sid ?? ''
   const reload = () => load(sid, dir)
+  // Untuk antrean transfer: muat ulang folder yang sedang dibuka setelah hasil edit tersimpan ke server.
+  const reloadRef = useRef(reload)
+  reloadRef.current = reload
 
   // Hasil unggah-balik dari "Edit di VS Code".
   useEffect(() => {
@@ -432,6 +436,7 @@ export function FileManager({ target }: { target: FmTarget }) {
                 </tbody>
               </table>
             </div>
+            <TransferQueue sid={sid} onSaved={() => void reloadRef.current()} />
             {dragging && <div className="drop-hint">Lepas untuk mengunggah ke {dir}</div>}
           </>
         )}

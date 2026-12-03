@@ -15,6 +15,7 @@ import type {
   SettingsView,
   SftpConnectReq,
   SftpEvent,
+  SftpTransfer,
   SftpListing,
   SftpSession,
   TestInfo,
@@ -90,6 +91,10 @@ export interface Api {
     // Unduh ke folder temp, buka di VS Code, unggah balik otomatis saat disimpan.
     edit(sid: string, remotePath: string): Promise<Result<true>>
     events(sid: string): Promise<Result<SftpEvent[]>>
+    // Antrean transfer sesi ini (unggah, unduh, buka edit, simpan balik) beserta progresnya.
+    transfers(sid: string): Promise<Result<SftpTransfer[]>>
+    // Buang baris yang sudah selesai/gagal.
+    clearTransfers(sid: string): Promise<Result<true>>
   }
   // Pembaruan aplikasi dari server internal.
   update: {

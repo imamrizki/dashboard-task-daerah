@@ -178,6 +178,35 @@ describe('transfer', () => {
     expect(srv.read('/home/tim/kecil.txt')).toBe('halo')
     expect(srv.nodes.get('/home/tim/besar.bin')?.data?.equals(big)).toBe(true)
   })
+
+  it('antrean transfer mencatat unggah/unduh/edit/simpan beserta byte, status, dan bisa dibersihkan', async () => {
+    srv.put('/home/tim/data.bin', Buffer.alloc(200_000, 7))
+    srv.put('/home/tim/app.conf', 'v1')
+    const { sid } = await open()
+    writeFileSync(join(tmp, 'a.txt'), 'halo')
+    await mgr.upload(sid, '/home/tim', [join(tmp, 'a.txt'), join(tmp, 'hantu.txt')])
+    await mgr.download(sid, '/home/tim/data.bin', join(tmp, 'd.bin'))
+    await mgr.edit(sid, '/home/tim/app.conf')
+    writeFileSync(launched[0], 'v2 diedit')
+    expect(await until(() => mgr.transfers(sid).some((t) => t.op === 'save' && t.status === 'done'))).toBe(true)
+
+    const q = mgr.transfers(sid)
+    expect(q.map((t) => [t.op, t.name, t.status])).toEqual([
+      ['upload', 'a.txt', 'done'],
+      ['upload', 'hantu.txt', 'error'],
+      ['download', 'data.bin', 'done'],
+      ['edit', 'app.conf', 'done'],
+      ['save', 'app.conf', 'done']
+    ])
+    expect(q[0]).toMatchObject({ size: 4, transferred: 4, dest: '/home/tim/a.txt' })
+    expect(q[1].error).toBeTruthy()
+    expect(q[2]).toMatchObject({ size: 200_000, transferred: 200_000, source: '/home/tim/data.bin' })
+    expect(q[4]).toMatchObject({ size: 9, transferred: 9, dest: '/home/tim/app.conf' })
+    expect(q.every((t) => t.endedAt! >= t.startedAt)).toBe(true)
+
+    mgr.clearTransfers(sid)
+    expect(mgr.transfers(sid)).toEqual([])
+  })
 })
 
 describe('edit di editor eksternal', () => {

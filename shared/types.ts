@@ -209,6 +209,25 @@ export interface SftpEvent {
   time: number
 }
 
+// Satu baris antrean transfer di file manager (mirip panel Queue WinSCP).
+// upload/download: tombol Unggah/Unduh; edit: unduh untuk dibuka di VS Code; save: unggah balik saat berkas edit disimpan.
+export type SftpTransferOp = 'upload' | 'download' | 'edit' | 'save'
+
+export interface SftpTransfer {
+  id: number
+  op: SftpTransferOp
+  name: string
+  // Asal dan tujuan apa adanya (path lokal atau remote, tergantung arah).
+  source: string
+  dest: string
+  size: number
+  transferred: number
+  status: 'running' | 'done' | 'error'
+  error?: string
+  startedAt: number
+  endedAt?: number
+}
+
 export interface TransferSummary {
   done: string[]
   failed: { name: string; error: string }[]
