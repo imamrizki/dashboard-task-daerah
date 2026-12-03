@@ -29,6 +29,23 @@ interface Err {
 
 const EVENTS_POLL_MS = 2000
 
+// Folder terakhir yang dibuka per login (user@host:port), disimpan di komputer ini.
+const lastDirKey = (label: string) => `fm.lastDir.${label}`
+const readLastDir = (label: string): string | null => {
+  try {
+    return localStorage.getItem(lastDirKey(label))
+  } catch {
+    return null
+  }
+}
+const writeLastDir = (label: string, dir: string) => {
+  try {
+    localStorage.setItem(lastDirKey(label), dir)
+  } catch {
+    /* penyimpanan tidak tersedia: abaikan */
+  }
+}
+
 export function FileManager({ target }: { target: FmTarget }) {
   const closeFm = useStore((s) => s.closeFm)
   const showToast = useStore((s) => s.showToast)
@@ -38,6 +55,7 @@ export function FileManager({ target }: { target: FmTarget }) {
   const [error, setError] = useState<Err | null>(null)
   const [session, setSession] = useState<SftpSession | null>(null)
   const sidRef = useRef<string | null>(null)
+  const labelRef = useRef('')
   const closedRef = useRef(false)
   const [dir, setDir] = useState('/')
   const [entries, setEntries] = useState<SftpEntry[]>([])
@@ -76,7 +94,10 @@ export function FileManager({ target }: { target: FmTarget }) {
       setSession(r.data)
       setPhase('ready')
       setCreds((c) => ({ ...c, password: '', passphrase: '' }))
-      await load(r.data.sid, r.data.home)
+      labelRef.current = r.data.label
+      // Buka folder terakhir; bila sudah tidak ada atau tidak bisa dibaca, kembali ke home.
+      const last = readLastDir(r.data.label)
+      if (!(last && last !== r.data.home && (await load(r.data.sid, last, true)))) await load(r.data.sid, r.data.home)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [creds, target]
@@ -95,7 +116,8 @@ export function FileManager({ target }: { target: FmTarget }) {
 
   // ---- daftar berkas ----
   const load = useCallback(
-    async (sid: string, path: string) => {
+    // quiet: galat selain sesi habis tidak ditampilkan (dipakai saat mencoba membuka folder terakhir).
+    async (sid: string, path: string, quiet = false): Promise<boolean> => {
       setBusy('Memuat…')
       const r = await window.api.sftp.list(sid, path)
       setBusy(null)
@@ -103,13 +125,15 @@ export function FileManager({ target }: { target: FmTarget }) {
         if (r.code === 'NO_SESSION') {
           setError({ code: r.code, message: r.message })
           setPhase('failed')
-        } else showToast(r.message)
-        return
+        } else if (!quiet) showToast(r.message)
+        return false
       }
+      if (labelRef.current) writeLastDir(labelRef.current, r.data.path)
       setDir(r.data.path)
       setPathInput(r.data.path)
       setEntries(r.data.entries)
       setSel(new Set())
+      return true
     },
     [showToast]
   )
