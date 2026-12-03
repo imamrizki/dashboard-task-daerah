@@ -179,10 +179,11 @@ export function normalizeJournals(raw: unknown, statuses: RmStatus[], fields: { 
   return out
 }
 
-// Perubahan status dan assignee dari journal, berurutan waktu, untuk perhitungan SLA. Nama status di-resolve dari id.
-export function normalizeLog(raw: unknown, statuses: RmStatus[]): SlaEvent[] {
+// Perubahan status, assignee, dan prioritas dari journal, berurutan waktu, untuk perhitungan SLA. Nama status di-resolve dari id.
+export function normalizeLog(raw: unknown, statuses: RmStatus[], priorities: { id: number; name: string }[] = []): SlaEvent[] {
   if (!Array.isArray(raw)) return []
   const statusName = (v: unknown) => statuses.find((s) => String(s.id) === str(v))?.name || str(v)
+  const priorityName = (v: unknown) => priorities.find((p) => String(p.id) === str(v))?.name || str(v)
   const out: SlaEvent[] = []
   for (const j of raw) {
     const r = rec(j)
@@ -194,6 +195,7 @@ export function normalizeLog(raw: unknown, statuses: RmStatus[]): SlaEvent[] {
       if (!x || x.property !== 'attr') continue
       if (x.name === 'status_id') out.push({ at, field: 'status', from: statusName(x.old_value), to: statusName(x.new_value), by })
       else if (x.name === 'assigned_to_id') out.push({ at, field: 'assignee', from: str(x.old_value), to: str(x.new_value), by })
+      else if (x.name === 'priority_id') out.push({ at, field: 'priority', from: priorityName(x.old_value), to: priorityName(x.new_value), by })
     }
   }
   return out.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))

@@ -38,7 +38,7 @@ export function useTaskRows(): TaskRow[] {
   const today = useToday()
   const now = useNow()
   return useMemo(
-    () => (snapshot && settings ? buildRows(snapshot.issues, dataset?.items ?? [], settings, today, now, snapshot.groupIds) : []),
+    () => (snapshot && settings ? buildRows(snapshot.issues, dataset?.items ?? [], settings, today, now, snapshot.groupIds, snapshot.me.id, snapshot.past) : []),
     [snapshot, settings, dataset, today, now]
   )
 }

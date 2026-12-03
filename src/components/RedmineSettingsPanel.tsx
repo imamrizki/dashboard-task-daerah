@@ -159,7 +159,9 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
           </label>
           <label className="check">
             <input type="checkbox" checked={sla.queueOne} disabled={!sla.enabled} onChange={(e) => setSla('queueOne', e.target.checked)} />
-            Kerjakan satu per satu: waktu Assigned → In Progress tidak dihitung selama ada task lain saya yang masih In Progress
+            Kerjakan satu per satu (pemantauan pribadi, di luar pedoman): task Normal/Low tidak dihitung selama ada task lain saya yang
+            In Progress (sebatas estimasinya) atau ada task menunggu yang lebih didahulukan. Immediate, Urgent, dan High selalu dihitung.
+            Berlaku untuk Assigned → In Progress dan Test-Failed → In Progress
           </label>
           <fieldset className="bulk">
             <legend>Peran saya: hanya pelanggaran pada tahapan ini yang dihitung</legend>

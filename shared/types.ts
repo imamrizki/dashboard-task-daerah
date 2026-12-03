@@ -298,7 +298,8 @@ export interface SlaSettings {
 // Satu perubahan dari riwayat task yang relevan untuk SLA. Untuk assignee, from/to berisi id (string kosong = tidak ada).
 export interface SlaEvent {
   at: string
-  field: 'status' | 'assignee'
+  // priority: nama prioritas (atau id bila namanya tidak diketahui).
+  field: 'status' | 'assignee' | 'priority'
   from: string
   to: string
   // Nama pengguna yang melakukan perubahan (dari journal).
@@ -391,8 +392,12 @@ export interface RmIssue {
   closed?: boolean
   // Semua custom field (termasuk yang kosong; id dipakai saat mengubah nilainya).
   fields: { id: number; name: string; value: string }[]
-  // Riwayat status/assignee untuk SLA; diambil terpisah dan di-cache per updatedOn (undefined = belum diambil).
+  // Riwayat status/assignee/prioritas untuk SLA; diambil terpisah dan di-cache per updatedOn (undefined = belum diambil).
   log?: SlaEvent[]
+  // Versi format riwayat; riwayat versi lama diambil ulang.
+  logV?: number
+  // Hanya di snapshot.past: saat task terlihat keluar dari daftar saya (dipakai bila riwayat terakhirnya tidak bisa diambil).
+  goneAt?: string
 }
 
 export interface RmStatus {
@@ -493,6 +498,9 @@ export interface RedmineSnapshot {
   issues: RmIssue[]
   // Id grup (antrean tim) milik pengguna: penugasan ke grup bukan Assign Time SLA.
   groupIds?: number[]
+  // Task yang pernah di daftar saya lalu dioper ke orang lain / keluar dari rentang tab Selesai, beserta riwayatnya.
+  // Hanya untuk aturan antrean SLA (periode saya sibuk tidak hilang saat task berpindah tangan); tidak ditampilkan.
+  past?: RmIssue[]
 }
 
 export interface RedmineState {

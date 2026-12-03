@@ -2,6 +2,7 @@ import { RefreshCw, Settings, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Bucket } from '../../shared/redmine'
 import { productName, statusRank } from '../../shared/redmine'
+import { inProgressNow } from '../../shared/sla'
 import { deploysOn, inDateRange, slaBreached, slaOver, slaWarn, sortRows, sumPoints, type TaskRow } from '../lib/tasks'
 import { fmtPts, pointsInRange, useDayPoints } from '../lib/points'
 import { useTaskRows, useToday } from '../lib/useTaskRows'
@@ -117,6 +118,8 @@ export function TasksView() {
   const pts = ranged
     ? pointsInRange(days, from || '0000-01-01', to || '9999-12-31')
     : { total: sumPoints(myRows), done: sumPoints(myRows.filter((r) => r.bucket === 'done')) }
+  // Aturan kerjakan satu per satu: lebih dari satu task saya In Progress membuat perhitungan antrean tidak akurat.
+  const running = settings.sla.enabled && settings.sla.queueOne ? inProgressNow(allRows.map((r) => r.issue)) : []
   const pointsTitle = !ranged ? 'Poin · semua tanggal' : from === to ? (from === today ? 'Poin hari ini' : `Poin ${fmtDue(from)}`) : 'Poin periode'
   const cap = settings.sla.pointsPerDay
 
@@ -126,6 +129,21 @@ export function TasksView() {
         <div className="notice err" role="alert">
           {state.lastError.message}
           {snapshot && ' Menampilkan data tersimpan terakhir.'}
+        </div>
+      )}
+
+      {running.length > 1 && (
+        <div className="notice warn-box" role="alert">
+          {running.length} task In Progress sekaligus:{' '}
+          {running.map((i, n) => (
+            <span key={i.id}>
+              {n > 0 && ', '}
+              <button className="link-btn" onClick={() => openTask(i.id)} title={i.subject}>
+                #{i.id}
+              </button>
+            </span>
+          ))}
+          . Kerjakan satu per satu: pindahkan yang belum dikerjakan dari In Progress agar perhitungan SLA antrean tetap benar.
         </div>
       )}
 

@@ -1,5 +1,5 @@
 import { areaProductKey, bucketOf, buildAreaIndex, isDueToday, isOverdue, matchArea, productName, type Bucket, type MatchHow } from '../../shared/redmine'
-import { busyByIssue, evaluateSla, type SlaResult } from '../../shared/sla'
+import { evaluateSla, queueByIssue, type QueueInfo, type SlaResult } from '../../shared/sla'
 import type { RedmineSettings, RmIssue, ServerItem } from '../../shared/types'
 
 export interface TaskRow {
@@ -12,6 +12,8 @@ export interface TaskRow {
   key: string | null
   // null bila tracker di luar pedoman SLA, pemantauan dimatikan, atau riwayat belum diambil.
   sla: SlaResult | null
+  // Rentang antre (aturan kerjakan satu per satu) beserta penyebabnya; null bila tidak pernah antre.
+  queue: QueueInfo | null
 }
 
 export function buildRows(
@@ -20,10 +22,12 @@ export function buildRows(
   s: RedmineSettings,
   today: string,
   now = Date.now(),
-  groupIds: readonly number[] = []
+  groupIds: readonly number[] = [],
+  meId?: number,
+  past: readonly RmIssue[] = []
 ): TaskRow[] {
   const index = buildAreaIndex(items)
-  const busy = s.sla.enabled && s.sla.queueOne ? busyByIssue(issues, now) : null
+  const queue = s.sla.enabled ? queueByIssue([...issues, ...past], meId, s.sla, now) : new Map<number, QueueInfo>()
   return issues.map((issue) => {
     const bucket = bucketOf(issue, s)
     const area = matchArea(index, issue.projectId, issue.projectName, s.projectMap)
@@ -34,7 +38,8 @@ export function buildRows(
       dueToday: isDueToday(issue, bucket, today),
       area,
       key: area ? areaProductKey(area.code, productName(issue.product)) : null,
-      sla: s.sla.enabled ? evaluateSla(issue, issue.log, s.sla, now, groupIds, busy?.get(issue.id)) : null
+      sla: s.sla.enabled ? evaluateSla(issue, issue.log, s.sla, now, groupIds, queue.get(issue.id)?.intervals) : null,
+      queue: queue.get(issue.id) ?? null
     }
   })
 }

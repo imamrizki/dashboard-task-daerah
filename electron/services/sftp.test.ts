@@ -206,7 +206,8 @@ describe('transfer', () => {
 
     mgr.clearTransfers(sid)
     expect(mgr.transfers(sid)).toEqual([])
-  })
+    // Banyak transfer + menunggu unggah balik: beri waktu lebih saat seluruh tes berjalan paralel.
+  }, 20_000)
 })
 
 describe('edit di editor eksternal', () => {

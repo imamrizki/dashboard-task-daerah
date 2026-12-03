@@ -15,7 +15,7 @@ function row(id: number, points: number, startDate: string | null, p: Partial<Rm
     dueDate: null,
     ...p
   } as RmIssue
-  return { issue, bucket, overdue: false, dueToday: false, area: null, key: null, sla: null }
+  return { issue, bucket, overdue: false, dueToday: false, area: null, key: null, sla: null, queue: null }
 }
 
 describe('pembagian Poin harian', () => {

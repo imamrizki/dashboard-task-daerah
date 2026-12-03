@@ -11,6 +11,7 @@ import type {
   RmIssueMeta,
   RmIssue,
   RmJournal,
+  RmOption,
   RmRef,
   RmStatus
 } from '../../shared/types'
@@ -44,6 +45,13 @@ const NOTIFIED_KEEP_DAYS = 30
 // Riwayat SLA yang diambil per putaran polling (sisanya menyusul di putaran berikutnya) dan jumlah permintaan paralel.
 const MAX_LOG_FETCH = 40
 const LOG_CONCURRENCY = 4
+// Versi format riwayat SLA (2 = ikut mencatat perubahan prioritas). Riwayat versi lama diambil ulang bertahap.
+const LOG_V = 2
+// Task yang sudah keluar dari daftar saya tetap disimpan (untuk aturan antrean SLA) selama ini, maksimal sekian task.
+const PAST_DAYS = 45
+const MAX_PAST = 300
+// Riwayat terakhir task yang baru keluar dari daftar saya yang diambil per putaran.
+const MAX_PAST_FETCH = 10
 
 // net.fetch memakai network stack Chromium (proxy sistem, CA Windows).
 export const electronFetch: C.FetchFn = (input, init) => net.fetch(input, init)
@@ -107,6 +115,7 @@ export function shouldRunInTray(): boolean {
 let me: RmRef | null = null
 let myGroups: number[] = []
 let statuses: RmStatus[] = []
+let priorities: RmOption[] = []
 let lastError: RedmineState['lastError'] = null
 let timer: ReturnType<typeof setTimeout> | undefined
 let inflight: Promise<RedmineSnapshot> | null = null
@@ -149,6 +158,12 @@ async function ensureMe(cfg: C.RmConfig): Promise<RmRef> {
 async function ensureStatuses(cfg: C.RmConfig): Promise<RmStatus[]> {
   if (statuses.length === 0) statuses = await C.listStatuses(cfg, electronFetch)
   return statuses
+}
+
+// Nama prioritas untuk riwayat; bila gagal, riwayat tetap diambil dengan id prioritas apa adanya.
+async function ensurePriorities(cfg: C.RmConfig): Promise<RmOption[]> {
+  if (priorities.length === 0) priorities = await C.listPriorities(cfg, electronFetch).catch(() => [])
+  return priorities
 }
 
 // Untuk laporan SLA: pengguna, grup yang diketahui (profil + snapshot), dan daftar status.
@@ -216,7 +231,7 @@ async function collectEvents(
   const timed = [
     ...dueEvents(nextOpen, localDate(now), settings, persisted.notified),
     ...deployEvents(nextOpen, now, settings, persisted.notified),
-    ...slaEvents(next.issues, settings, now.getTime(), persisted.notified, next.groupIds)
+    ...slaEvents(next.issues, settings, now.getTime(), persisted.notified, next.groupIds, next.me.id, next.past)
   ]
   return { events: [...events, ...timed], stateKeys: timed.map((e) => e.key) }
 }
@@ -232,27 +247,66 @@ async function attachLogs(cfg: C.RmConfig, settings: RedmineSettings, prev: Redm
     if (!slaKind(i.tracker)) continue
     const p = old.get(i.id)
     // Riwayat versi lama (tanpa nama pelaku) diambil ulang.
-    if (p?.log && p.updatedOn === i.updatedOn && p.log.every((e) => typeof e.by === 'string')) i.log = p.log
-    else missing.push(i)
+    if (p?.log && p.updatedOn === i.updatedOn && p.logV === LOG_V) {
+      i.log = p.log
+      i.logV = LOG_V
+    } else missing.push(i)
   }
   if (missing.length === 0) return
   const st = await ensureStatuses(cfg).catch(() => statuses)
+  const pr = await ensurePriorities(cfg)
   // Prioritas: task terbuka yang baru berubah, lalu task terbuka lain, terakhir task tertutup.
   const score = (i: RmIssue) => (i.closed ? 2 : old.get(i.id)?.log ? 0 : 1)
   const queue = missing.sort((a, b) => score(a) - score(b)).slice(0, MAX_LOG_FETCH)
   const worker = async () => {
     for (let i = queue.shift(); i; i = queue.shift()) {
       try {
-        i.log = await C.getIssueLog(cfg, electronFetch, i.id, st)
+        i.log = await C.getIssueLog(cfg, electronFetch, i.id, st, pr)
+        i.logV = LOG_V
       } catch (e) {
         // API key ditolak menggagalkan putaran; galat lain (mis. 403 satu task) cukup dilewati.
         if (e instanceof AppError && e.code === 'AUTH') throw e
         const p = old.get(i.id)
-        if (p?.log) i.log = p.log
+        if (p?.log) {
+          i.log = p.log
+          i.logV = p.logV
+        }
       }
     }
   }
   await Promise.all(Array.from({ length: LOG_CONCURRENCY }, worker))
+}
+
+// Task yang keluar dari daftar saya (dioper ke QA, ditutup lewat rentang tab Selesai, dsb.) disimpan beserta riwayatnya,
+// supaya periode saya mengerjakannya tetap terhitung sebagai "sibuk" dalam aturan antrean SLA.
+// Riwayat terakhirnya diambil sekali saat keluar (memuat perpindahan assignee); bila gagal, dianggap berhenti saat terlihat keluar.
+async function collectPast(cfg: C.RmConfig, settings: RedmineSettings, prev: RedmineSnapshot | null, issues: RmIssue[], whoId: number): Promise<RmIssue[]> {
+  if (!settings.sla.enabled || !settings.sla.queueOne || !prev || prev.me.id !== whoId) return []
+  const ids = new Set(issues.map((i) => i.id))
+  const nowIso = new Date().toISOString()
+  const left = prev.issues.filter((i) => !ids.has(i.id) && i.log && (i.mine || i.log.some((e) => e.field === 'assignee' && e.to === String(whoId))))
+  const st = await ensureStatuses(cfg).catch(() => statuses)
+  const pr = await ensurePriorities(cfg)
+  const fresh: RmIssue[] = []
+  for (const [n, i] of left.entries()) {
+    const copy: RmIssue = { ...i, goneAt: nowIso }
+    if (n < MAX_PAST_FETCH) {
+      try {
+        copy.log = await C.getIssueLog(cfg, electronFetch, i.id, st, pr)
+        copy.logV = LOG_V
+        delete copy.goneAt
+      } catch (e) {
+        if (e instanceof AppError && e.code === 'AUTH') throw e
+      }
+    }
+    fresh.push(copy)
+  }
+  const cutoff = Date.now() - PAST_DAYS * 86_400_000
+  const lastSeen = (i: RmIssue) => Date.parse(i.goneAt ?? i.log?.[i.log.length - 1]?.at ?? i.updatedOn)
+  const freshIds = new Set(fresh.map((i) => i.id))
+  return [...fresh, ...(prev.past ?? []).filter((i) => !ids.has(i.id) && !freshIds.has(i.id))]
+    .filter((i) => lastSeen(i) >= cutoff)
+    .slice(0, MAX_PAST)
 }
 
 // ---------- polling ----------
@@ -270,9 +324,10 @@ function runPoll(): Promise<RedmineSnapshot> {
     const openIds = new Set(open.map((i) => i.id))
     const issues = [...open, ...closed.filter((i) => !openIds.has(i.id))]
     await attachLogs(cfg, settings, prev, issues)
+    const past = await collectPast(cfg, settings, prev, issues, who.id)
     // Grup dari profil, ditambah assignee task antrean (assigned_to_id=me tanpa ditugaskan langsung ke saya = grup saya).
     const groupIds = [...new Set([...myGroups, ...issues.filter((i) => !i.mine && i.assignedTo).map((i) => i.assignedTo!.id)])]
-    const next: RedmineSnapshot = { version: 1, syncedAt: new Date().toISOString(), me: who, issues, groupIds }
+    const next: RedmineSnapshot = { version: 1, syncedAt: new Date().toISOString(), me: who, issues, groupIds, past }
 
     if (settings.notifyEnabled) {
       const { events, stateKeys } = await collectEvents(cfg, settings, who, prev, next)
@@ -362,6 +417,7 @@ export function saveSettings(input: RedmineSettingsInput, onApplied: (s: Redmine
   // URL/key berubah: identitas dan cache status tidak berlaku lagi.
   me = null
   statuses = []
+  priorities = []
   metaCache.clear()
   lastError = null
   onApplied(settings)
@@ -376,7 +432,7 @@ async function detail(id: number): Promise<RmIssueDetail> {
   const { cfg } = activeConfig()
   const who = await ensureMe(cfg)
   const st = await ensureStatuses(cfg)
-  const d = await C.getIssue(cfg, electronFetch, id, who.id, st)
+  const d = await C.getIssue(cfg, electronFetch, id, who.id, st, await ensurePriorities(cfg))
   // Redmine lama (< 5.0) tidak mengenal include=allowed_statuses: daftar kosong atau hanya status sekarang.
   // Sebagai gantinya tampilkan semua status; Redmine tetap menolak perpindahan yang tidak diizinkan workflow saat disimpan.
   if (!d.allowedStatuses.some((s) => s.id !== d.issue.status.id) && st.length > 0) return { ...d, allowedStatuses: st, statusesFallback: true }

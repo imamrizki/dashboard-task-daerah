@@ -1,4 +1,4 @@
-import { busyByIssue, evaluateSla, fmtMinutes, ROLE_LABEL, slaBadge, slaKind } from '../../shared/sla'
+import { evaluateSla, fmtMinutes, queueByIssue, ROLE_LABEL, slaBadge, slaKind, workMinutes } from '../../shared/sla'
 import type { RmIssueDetail } from '../../shared/types'
 import { useNow } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
@@ -12,17 +12,31 @@ export function SlaPanel({ detail }: { detail: RmIssueDetail }) {
   const snapshot = useRm((x) => x.snapshot)
   const now = useNow()
   if (!s?.enabled || !slaKind(detail.issue.tracker)) return null
-  const r = evaluateSla(
-    detail.issue,
-    detail.log,
-    s,
-    now,
-    snapshot?.groupIds,
+  // Antrean dihitung bersama task saya yang lain; task ini memakai riwayat terbaru dari detail.
+  const queue =
     s.queueOne && snapshot
-      ? busyByIssue([...snapshot.issues.filter((i) => i.id !== detail.issue.id), { ...detail.issue, log: detail.log }], now).get(detail.issue.id)
+      ? queueByIssue(
+          [{ ...detail.issue, log: detail.log }, ...snapshot.issues.filter((i) => i.id !== detail.issue.id), ...(snapshot.past ?? [])],
+          snapshot.me.id,
+          s,
+          now
+        ).get(detail.issue.id)
       : undefined
-  )
+  const r = evaluateSla(detail.issue, detail.log, s, now, snapshot?.groupIds, queue?.intervals)
   if (!r) return null
+  // Ringkasan penyebab antre: per task penyebab, dalam menit kerja.
+  const causes = new Map<string, { text: string; min: number }>()
+  for (const q of queue?.spans ?? []) {
+    const k = `${q.cause}:${q.other}`
+    const text = q.cause === 'busy' ? `#${q.other} (${q.otherPriority}) sedang In Progress` : `menunggu giliran setelah #${q.other} (${q.otherPriority})`
+    const c = causes.get(k) ?? { text, min: 0 }
+    c.min += workMinutes(q.from, q.to, s)
+    causes.set(k, c)
+  }
+  const queueText = [...causes.values()]
+    .filter((c) => c.min >= 1)
+    .map((c) => `${fmtMinutes(c.min, s)}: ${c.text}`)
+    .join(' · ')
   const b = slaBadge(r, s)
   const dur = (m: number | null) => (m === null ? '-' : fmtMinutes(m, s))
   const others = r.breaches - r.myBreaches
@@ -39,6 +53,11 @@ export function SlaPanel({ detail }: { detail: RmIssueDetail }) {
       <p className="muted small">
         Dasar kategori: {r.category.basis} · Total pengerjaan {dur(r.workMinutes)}
       </p>
+      {queueText && (
+        <p className="muted small">
+          Antre (kerjakan satu per satu, prioritas {detail.issue.priority.name}): {queueText}
+        </p>
+      )}
       <div className="table-wrap">
         <table className="sla-table">
           <thead>
@@ -95,7 +114,10 @@ export function SlaPanel({ detail }: { detail: RmIssueDetail }) {
       <p className="hint">
         Durasi dalam waktu kerja ({s.workStart}–{s.workEnd}
         {s.breakStart ? `, istirahat ${s.breakStart}–${s.breakEnd}` : ''}); waktu di status jeda tidak dihitung
-        {s.queueOne ? ', begitu pula waktu antre saat task lain masih In Progress' : ''}. "Oleh" = pengguna yang memindahkan status penutup tahapan. Peran saya
+        {s.queueOne
+          ? ', begitu pula waktu antre: task Normal/Low menunggu selama ada task lain In Progress (sebatas estimasinya) atau ada task menunggu yang lebih didahulukan; Immediate, Urgent, dan High selalu dihitung'
+          : ''}
+        . "Oleh" = pengguna yang memindahkan status penutup tahapan. Peran saya
         diatur di Pengaturan → Task → Aturan SLA.
       </p>
     </section>

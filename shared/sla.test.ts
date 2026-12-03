@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeLog, sanitizeSla } from './redmine'
-import { busyByIssue, evaluateSla, fmtMinutes, parseEstimate, slaBadge, slaCategory, slaEvents, slaKind, workMinutes } from './sla'
+import { evaluateSla, inProgressNow, priorityRank, queueByIssue, fmtMinutes, parseEstimate, slaBadge, slaCategory, slaEvents, slaKind, workMinutes } from './sla'
 import { buildRows, sumPoints } from '../src/lib/tasks'
 import { DEFAULT_REDMINE_SETTINGS, type RmIssue, type SlaEvent, type SlaSettings } from './types'
 
@@ -42,6 +42,9 @@ function issue(p: Partial<RmIssue> = {}): RmIssue {
 }
 const st = (day: number, h: number, m: number, from: string, to: string, by = 'Dev'): SlaEvent => ({ at: iso(day, h, m), field: 'status', from, to, by })
 const asg = (day: number, h: number, m: number, to = '5', from = ''): SlaEvent => ({ at: iso(day, h, m), field: 'assignee', from, to, by: 'Lead' })
+const pri = (day: number, h: number, m: number, from: string, to: string): SlaEvent => ({ at: iso(day, h, m), field: 'priority', from, to, by: 'Lead' })
+// Id pengguna "saya" pada data uji (sama dengan bawaan asg()).
+const ME = 5
 
 describe('workMinutes', () => {
   it('menghitung jam kerja, istirahat, akhir pekan, dan hari libur', () => {
@@ -307,12 +310,12 @@ describe('evaluateSla', () => {
   })
 
   it('kerjakan satu per satu: waktu antre selama task lain In Progress tidak dihitung', () => {
-    // Task A In Progress 09:00–11:00. Task B ditugaskan ke saya 09:30 dan masih New.
+    // Task A In Progress 09:00–11:00 (estimasi 2 jam). Task B (Normal) ditugaskan ke saya 09:30 dan masih New.
     const a = issue({ id: 10, tracker: 'Enhancement', estimatedHours: 2, status: { id: 17, name: 'Ready to test' }, assignedTo: { id: 5, name: 'x' } })
     a.log = [st(23, 9, 0, 'New', 'In Progress'), st(23, 11, 0, 'In Progress', 'Ready to test')]
     const b = issue({ id: 11, tracker: 'Enhancement', estimatedHours: 2, assignedTo: { id: 5, name: 'x' }, createdOn: iso(23, 9, 30) })
     b.log = [asg(23, 9, 30)]
-    const evalB = (t: number, s = S) => evaluateSla(b, b.log, s, t, [], busyByIssue([a, b], t).get(11))!
+    const evalB = (t: number, s = S) => evaluateSla(b, b.log, s, t, [], queueByIssue([a, b], ME, s, t).get(11)?.intervals)!
 
     // 10:30: A masih In Progress → B antre, belum ada menit terhitung.
     expect(evalB(at(23, 10, 30))).toMatchObject({ state: 'queued', remaining: 10 })
@@ -323,8 +326,8 @@ describe('evaluateSla', () => {
     expect(evalB(at(23, 11, 20))).toMatchObject({ state: 'over' })
     // Aturan dimatikan: dihitung sejak 09:30 seperti pedoman.
     expect(evalB(at(23, 10, 30), { ...S, queueOne: false })).toMatchObject({ state: 'over', remaining: -50 })
-    // Task A sendiri tidak dianggap menghalangi dirinya.
-    expect(busyByIssue([a, b], at(23, 12)).get(10)).toEqual([])
+    // Task A sendiri tidak antre.
+    expect(queueByIssue([a, b], ME, S, at(23, 12)).get(10)).toBeUndefined()
   })
 
   it('Rejected menghentikan hitungan; tracker di luar pedoman dan riwayat belum diambil = null', () => {
@@ -400,5 +403,125 @@ describe('data pendukung', () => {
       '2026-11-23'
     )
     expect(sumPoints(rows)).toBe(5)
+  })
+})
+
+describe('antrean kerjakan satu per satu (prioritas & estimasi)', () => {
+  const me = { id: ME, name: 'Saya' }
+  // Task Support milik saya: dibuat 08:50, estimasi pengerjaan opsional.
+  const task = (id: number, priority: string, extra: Partial<RmIssue> = {}, est = '') =>
+    issue({
+      id,
+      priority: { id, name: priority },
+      assignedTo: me,
+      createdOn: iso(23, 8, 50),
+      fields: est ? [{ id: 1, name: 'Estimasi Waktu Pengerjaan', value: est }] : [],
+      ...extra
+    })
+  const hm = (t: number) => new Date(t).toTimeString().slice(0, 5)
+  const spans = (q: ReturnType<typeof queueByIssue>, id: number) => (q.get(id)?.spans ?? []).map((x) => [x.cause, x.other, hm(x.from), hm(x.to)])
+
+  it('urutan prioritas: Immediate/Urgent/High selalu dihitung; Normal/Low antre di belakang yang lebih didahulukan', () => {
+    expect(['Immediate', 'Urgent', 'High', 'Normal', 'Low', 'Lainnya'].map(priorityRank)).toEqual([5, 4, 3, 2, 1, 2])
+    // T1 Immediate dikerjakan 09:10–10:00 lalu dioper ke QA. T4 Normal (09:00) dan T6 Normal (di-assign 09:05).
+    const t1 = task(1, 'Immediate', { status: { id: 17, name: 'Ready to test' }, assignedTo: { id: 9, name: 'QA' } }, '1 Jam')
+    t1.log = [asg(23, 9, 0), st(23, 9, 10, 'New', 'In Progress'), st(23, 10, 0, 'In Progress', 'Ready to test'), asg(23, 10, 0, '9', '5')]
+    const t2 = task(2, 'Urgent')
+    t2.log = [asg(23, 9, 0)]
+    const t3 = task(3, 'High')
+    t3.log = [asg(23, 9, 0)]
+    const t4 = task(4, 'Normal')
+    t4.log = [asg(23, 9, 0)]
+    const t5 = task(5, 'Low')
+    t5.log = [asg(23, 9, 0)]
+    const t6 = task(6, 'Normal')
+    t6.log = [asg(23, 9, 5)]
+    const now = at(23, 10, 30)
+    // T1 sudah dioper ke QA: hanya ada di snapshot.past. Tanpa itu, periode sibuk 09:10–10:00 hilang.
+    const q = queueByIssue([t2, t3, t4, t5, t6], ME, S, now)
+    const qp = queueByIssue([t2, t3, t4, t5, t6, t1], ME, S, now)
+    expect(qp.get(2)).toBeUndefined()
+    expect(qp.get(3)).toBeUndefined()
+    expect(spans(qp, 4)).toEqual([
+      ['behind', 1, '09:00', '09:10'],
+      ['busy', 1, '09:10', '10:00'],
+      ['behind', 2, '10:00', '10:30']
+    ])
+    expect(spans(q, 4)).toEqual([['behind', 2, '09:00', '10:30']])
+    // T6 sama-sama Normal tetapi di-assign lebih akhir: antre sejak di-assign.
+    expect(qp.get(6)?.intervals).toEqual([[at(23, 9, 5), now]])
+    expect(qp.get(5)?.intervals).toEqual([[at(23, 9, 0), now]])
+
+    const r4 = evaluateSla(t4, t4.log, S, now, [], qp.get(4)?.intervals)!
+    expect(r4).toMatchObject({ state: 'queued', remaining: 10 })
+    expect(r4.active).toMatchObject({ no: 2, queued: true, minutes: 0 })
+    // Urgent tetap dihitung sejak 09:00.
+    expect(evaluateSla(t2, t2.log, S, now, [], qp.get(2)?.intervals)).toMatchObject({ state: 'over', remaining: -80 })
+  })
+
+  it('sebatas estimasi: lewat estimasi task In Progress, task lain kembali dihitung', () => {
+    const a = task(1, 'Normal', { status: { id: 2, name: 'In Progress' } }, '30 Menit')
+    a.log = [asg(23, 9, 0), st(23, 9, 0, 'New', 'In Progress')]
+    const b = task(2, 'Normal')
+    b.log = [asg(23, 9, 0)]
+    const now = at(23, 10, 0)
+    const q = queueByIssue([a, b], ME, S, now)
+    // A sibuk 09:00–09:30 (estimasi 30 menit); sesudahnya B satu-satunya yang menunggu, jadi dihitung.
+    expect(q.get(2)?.intervals).toEqual([[at(23, 9, 0), at(23, 9, 30)]])
+    expect(evaluateSla(b, b.log, S, now, [], q.get(2)?.intervals)).toMatchObject({ state: 'over', remaining: -20 })
+  })
+
+  it('task In Progress milik orang lain tidak membuat saya sibuk; prioritas mengikuti riwayat', () => {
+    const other = task(1, 'Normal', { status: { id: 2, name: 'In Progress' }, assignedTo: { id: 9, name: 'Lain' } }, '4 Jam')
+    other.log = [asg(23, 9, 0, '9'), st(23, 9, 0, 'New', 'In Progress')]
+    const a = task(2, 'Normal', { status: { id: 2, name: 'In Progress' } }, '4 Jam')
+    a.log = [asg(23, 9, 0), st(23, 9, 0, 'New', 'In Progress')]
+    // B Normal, dinaikkan menjadi Immediate pukul 09:30: antre hanya 09:00–09:30.
+    const b = task(3, 'Immediate')
+    b.log = [asg(23, 9, 0), pri(23, 9, 30, 'Normal', 'Immediate')]
+    const now = at(23, 10, 0)
+    const q = queueByIssue([other, a, b], ME, S, now)
+    expect(q.get(3)?.intervals).toEqual([[at(23, 9, 0), at(23, 9, 30)]])
+    expect(spans(q, 3)).toEqual([['busy', 2, '09:00', '09:30']])
+    // Hanya task orang lain yang In Progress: B tidak antre sama sekali.
+    expect(queueByIssue([other, b], ME, S, now).get(3)).toBeUndefined()
+    // Aturan dimatikan atau pengguna belum diketahui: tidak ada antre.
+    expect(queueByIssue([a, b], ME, { ...S, queueOne: false }, now).size).toBe(0)
+    expect(queueByIssue([a, b], undefined, S, now).size).toBe(0)
+  })
+
+  it('Test-Failed → In Progress ikut antre selama task lain In Progress', () => {
+    const a = issue({ id: 1, tracker: 'Enhancement', estimatedHours: 2, assignedTo: me, status: { id: 2, name: 'In Progress' }, createdOn: iso(23, 8, 50) })
+    a.log = [asg(23, 9, 0), st(23, 10, 0, 'New', 'In Progress')]
+    const b = issue({ id: 2, tracker: 'Enhancement', estimatedHours: 1, assignedTo: me, status: { id: 9, name: 'Test Failed' }, createdOn: iso(23, 8, 50) })
+    b.log = [
+      asg(23, 9, 0),
+      st(23, 9, 0, 'New', 'In Progress'),
+      st(23, 9, 30, 'In Progress', 'Ready to test'),
+      asg(23, 9, 30, '9', '5'),
+      st(23, 9, 35, 'Ready to test', 'Testing'),
+      st(23, 10, 0, 'Testing', 'Test Failed'),
+      asg(23, 10, 0, '5', '9')
+    ]
+    const now = at(23, 10, 30)
+    const q = queueByIssue([a, b], ME, S, now)
+    expect(q.get(2)?.intervals).toEqual([[at(23, 10, 0), now]])
+    const r = evaluateSla(b, b.log, S, now, [], q.get(2)?.intervals)!
+    // Tahap ini tanpa batas di pedoman (state none), tetapi waktu antrenya tetap tidak dihitung sebagai durasi.
+    expect(r.active).toMatchObject({ label: 'Test-Failed → In Progress', queued: true, minutes: 0, limit: null })
+  })
+
+  it('lebih dari satu task In Progress: terdeteksi dan diberi notifikasi sekali', () => {
+    const a = task(1, 'Normal', { status: { id: 2, name: 'In Progress' } })
+    a.log = [asg(23, 9, 0), st(23, 9, 0, 'New', 'In Progress')]
+    const b = task(2, 'High', { status: { id: 2, name: 'In Progress' } })
+    b.log = [asg(23, 9, 0), st(23, 9, 5, 'New', 'In Progress')]
+    expect(inProgressNow([a, b]).map((i) => i.id)).toEqual([1, 2])
+    expect(inProgressNow([a, { ...b, closed: true }]).map((i) => i.id)).toEqual([1])
+    const settings = { ...DEFAULT_REDMINE_SETTINGS, sla: { ...S, notify: true } }
+    const ev = slaEvents([a, b], settings, at(23, 9, 6), {}, [], ME).filter((e) => e.key.startsWith('sla-multi'))
+    expect(ev).toHaveLength(1)
+    expect(ev[0]).toMatchObject({ key: 'sla-multi:1,2', urgent: false })
+    expect(slaEvents([a, b], settings, at(23, 9, 6), { 'sla-multi:1,2': '2026-11-23' }, [], ME).some((e) => e.key.startsWith('sla-multi'))).toBe(false)
   })
 })

@@ -84,6 +84,11 @@ export async function listStatuses(cfg: RmConfig, fetchFn: FetchFn): Promise<RmS
   return normalizeStatuses(await request(cfg, fetchFn, 'GET', '/issue_statuses.json'))
 }
 
+// Daftar prioritas (id -> nama) untuk membaca perubahan prioritas di riwayat.
+export async function listPriorities(cfg: RmConfig, fetchFn: FetchFn): Promise<RmOption[]> {
+  return opt(await request(cfg, fetchFn, 'GET', '/enumerations/issue_priorities.json'), 'issue_priorities')
+}
+
 // Semua task terbuka yang ditugaskan ke pengguna atau grupnya ("me"). Redmine membatasi 100 per halaman.
 export async function listMyIssues(cfg: RmConfig, fetchFn: FetchFn, meId: number): Promise<RmIssue[]> {
   const out: RmIssue[] = []
@@ -181,10 +186,10 @@ export async function listProjectGroups(cfg: RmConfig, fetchFn: FetchFn, project
 }
 
 // Riwayat status/assignee satu task untuk SLA (permintaan ringan, tanpa lampiran/relasi).
-export async function getIssueLog(cfg: RmConfig, fetchFn: FetchFn, id: number, statuses: RmStatus[]): Promise<SlaEvent[]> {
+export async function getIssueLog(cfg: RmConfig, fetchFn: FetchFn, id: number, statuses: RmStatus[], priorities: RmOption[] = []): Promise<SlaEvent[]> {
   const json = (await request(cfg, fetchFn, 'GET', `/issues/${id}.json`, { include: 'journals' })) as { issue?: { journals?: unknown } } | null
   if (!json?.issue) throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat task.')
-  return normalizeLog(json.issue.journals, statuses)
+  return normalizeLog(json.issue.journals, statuses, priorities)
 }
 
 export interface IssueDetailRaw {
@@ -197,7 +202,7 @@ export interface IssueDetailRaw {
   subtasks: RmRelated[]
 }
 
-export async function getIssue(cfg: RmConfig, fetchFn: FetchFn, id: number, meId: number, statuses: RmStatus[]): Promise<IssueDetailRaw> {
+export async function getIssue(cfg: RmConfig, fetchFn: FetchFn, id: number, meId: number, statuses: RmStatus[], priorities: RmOption[] = []): Promise<IssueDetailRaw> {
   const json = (await request(cfg, fetchFn, 'GET', `/issues/${id}.json`, { include: 'journals,allowed_statuses,attachments,relations,children' })) as {
     issue?: Record<string, unknown>
   } | null
@@ -226,7 +231,7 @@ export async function getIssue(cfg: RmConfig, fetchFn: FetchFn, id: number, meId
   return {
     issue,
     journals: normalizeJournals(raw.journals, statuses, issue.fields),
-    log: normalizeLog(raw.journals, statuses),
+    log: normalizeLog(raw.journals, statuses, priorities),
     allowedStatuses: normalizeStatuses({ issue_statuses: raw.allowed_statuses }),
     attachments: normalizeAttachments(raw.attachments),
     related: buildRelated(rels, summary, statuses),
