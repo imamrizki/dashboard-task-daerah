@@ -752,6 +752,15 @@ td.center-cell {
   left: 60px;
 }
 
+/* Toast di tengah area konten (bukan tengah jendela), sejajar dengan modal task/pengaturan. */
+.shell .toast {
+  left: calc(216px + (100% - 216px) / 2);
+}
+
+.shell.nav-collapsed .toast {
+  left: calc(60px + (100% - 60px) / 2);
+}
+
 /* Modal task milik menu lain: tak terlihat dan tak bisa diklik/difokus, tapi tetap terpasang
    (visibility, bukan display:none, agar posisi scroll tidak hilang). */
 .task-layer.parked,

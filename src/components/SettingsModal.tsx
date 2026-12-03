@@ -38,7 +38,7 @@ export function SettingsModal() {
   }
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label="Pengaturan" onKeyDown={(e) => e.key === 'Escape' && close()}>
+    <div className="overlay task-overlay" role="dialog" aria-modal="true" aria-label="Pengaturan" onKeyDown={(e) => e.key === 'Escape' && close()}>
       <div className="modal settings">
         <header className="settings-head">
           <h2 className="with-icon">
