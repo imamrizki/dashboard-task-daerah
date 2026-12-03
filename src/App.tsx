@@ -74,7 +74,7 @@ export function App() {
 
   // Tinggi header (bisa membungkus baris) dipakai filter task agar menempel tepat di bawahnya saat scroll.
   useEffect(() => {
-    const el = document.querySelector('.topbar')
+    const el = document.querySelector('.top-sticky')
     if (!el) return
     const set = () => document.documentElement.style.setProperty('--topbar-h', `${el.getBoundingClientRect().height}px`)
     set()
@@ -96,25 +96,28 @@ export function App() {
     <div className={`shell ${rm.navCollapsed ? 'nav-collapsed' : ''}`}>
       <Sidebar taskCount={rm.state?.configured ? myOpen.length : null} taskAlert={myAlert} />
       <main className="app">
-        <UpdateBanner />
-        <header className="topbar">
-          <div className="page-title">
-            <h1>{page.title}</h1>
-            <p className="muted">{page.sub}</p>
-          </div>
-          {rm.mode === 'servers' && (
-            <div className="header-actions">
-              <span className="muted small">{dataset ? `Terakhir sinkron: ${fmtDate(dataset.syncedAt)}` : 'Belum pernah sinkron'}</span>
-              <button onClick={() => void sync()} disabled={syncing}>
-                <RefreshCw className={syncing ? 'spin' : ''} />
-                {syncing ? 'Menyinkronkan…' : 'Sinkron'}
-              </button>
-              <button onClick={() => void exportCsv(toCsv(groups))} disabled={filtered.length === 0} title="Ekspor daftar yang sedang tampil">
-                <FileDown /> Export CSV
-              </button>
+        {/* Banner pembaruan + judul halaman menempel di atas saat halaman digulir. --topbar-h = tinggi keduanya. */}
+        <div className="top-sticky">
+          <UpdateBanner />
+          <header className="topbar">
+            <div className="page-title">
+              <h1>{page.title}</h1>
+              <p className="muted">{page.sub}</p>
             </div>
-          )}
-        </header>
+            {rm.mode === 'servers' && (
+              <div className="header-actions">
+                <span className="muted small">{dataset ? `Terakhir sinkron: ${fmtDate(dataset.syncedAt)}` : 'Belum pernah sinkron'}</span>
+                <button onClick={() => void sync()} disabled={syncing}>
+                  <RefreshCw className={syncing ? 'spin' : ''} />
+                  {syncing ? 'Menyinkronkan…' : 'Sinkron'}
+                </button>
+                <button onClick={() => void exportCsv(toCsv(groups))} disabled={filtered.length === 0} title="Ekspor daftar yang sedang tampil">
+                  <FileDown /> Export CSV
+                </button>
+              </div>
+            )}
+          </header>
+        </div>
 
         {rm.mode === 'servers' && syncError && !dataset && (
           <div className="notice err" role="alert">

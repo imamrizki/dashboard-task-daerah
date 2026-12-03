@@ -78,7 +78,31 @@ Rilis = membangun installer lalu mengunggahnya ke server pembaruan. Aplikasi di 
        IdentitiesOnly yes
      ```
 
-### Langkah rilis
+### Ringkas (salin ke PowerShell)
+
+```powershell
+cd "C:\Damelan\PT. VSI\MBA\dashboard-daerah"
+
+# 1. Naikkan versi (patch: 2.1.1 -> 2.1.2; atau minor / major)
+npm version patch --no-git-tag-version
+
+# 2. Arahkan ke SSH key (perlu di setiap terminal baru; lewati bila sudah diatur di ~/.ssh/config)
+$env:RELEASE_KEY = "$HOME\.ssh\<nama_key>"
+
+# 3. Bangun installer dan unggah ke server
+npm run release
+
+# 4. Commit dan push versi baru
+git commit -am "Versi 2.1.2"
+git push
+```
+
+- Rilis berhasil bila keluaran diakhiri `[release] SELESAI: versi … tersedia`. Bisa juga dicek dengan membuka
+  `http://10.168.26.7/dashboard-daerah-update/latest.yml`.
+- Lupa langkah 1? Skrip menolak mengunggah karena versinya tidak lebih baru dari server, jadi tidak ada yang rusak.
+- Build sudah jadi tetapi unggahan gagal (misalnya jaringan putus)? Jalankan `npm run release:upload` tanpa build ulang.
+
+### Langkah rilis (rinci)
 
 1. Pastikan semua perubahan sudah lolos `npm run typecheck` dan `npm test`, lalu di-commit.
 2. **Naikkan versi** di `package.json`, misalnya `2.1.0` → `2.1.1`. Tanpa ini aplikasi lain tidak akan memperbarui, dan
