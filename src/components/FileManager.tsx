@@ -278,7 +278,7 @@ export function FileManager({ target }: { target: FmTarget }) {
 
   // ---- tampilan ----
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label="File manager">
+    <div className="overlay task-overlay" role="dialog" aria-modal="true" aria-label="File manager">
       <div
         className={`modal fm ${dragging ? 'dragging' : ''}`}
         onDragOver={(e) => {
@@ -353,13 +353,18 @@ export function FileManager({ target }: { target: FmTarget }) {
               <input className="search" value={pathInput} onChange={(e) => setPathInput(e.target.value)} aria-label="Path" spellCheck={false} />
               <button type="submit">Buka</button>
             </form>
-            <nav className="crumbs" aria-label="Lokasi">
-              {breadcrumbs(dir).map((c, i) => (
-                <button key={c.path} className="link-btn" onClick={() => void load(sid, c.path)}>
-                  {i === 0 ? '/' : c.label}
-                </button>
-              ))}
-            </nav>
+            <div className="fm-locbar">
+              <nav className="crumbs" aria-label="Lokasi">
+                {breadcrumbs(dir).map((c, i) => (
+                  <button key={c.path} className="link-btn" onClick={() => void load(sid, c.path)}>
+                    {i === 0 ? '/' : c.label}
+                  </button>
+                ))}
+              </nav>
+              <span className="muted small fm-count" role="status">
+                {busy ?? `${entries.length} item${selected.length ? `, ${selected.length} dipilih` : ''}`}
+              </span>
+            </div>
 
             <div className="actions fm-tools">
               <button onClick={() => void newFolder()}>
@@ -389,8 +394,6 @@ export function FileManager({ target }: { target: FmTarget }) {
               <button onClick={() => void remove()} disabled={selected.length === 0}>
                 <Trash2 /> Hapus
               </button>
-              <span className="spacer" />
-              <span className="muted small">{busy ?? `${entries.length} item${selected.length ? `, ${selected.length} dipilih` : ''}`}</span>
             </div>
 
             {notice && (

@@ -947,6 +947,23 @@ td.center-cell {
   font-size: 12px;
 }
 
+/* Breadcrumb di kiri, jumlah item/terpilih di paling kanan. */
+.fm-locbar {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.fm-locbar .crumbs {
+  flex: 1;
+  min-width: 0;
+}
+
+.fm-count {
+  flex: none;
+  white-space: nowrap;
+}
+
 .crumbs button:nth-child(n + 3)::before {
   content: '/';
   margin-right: 2px;
