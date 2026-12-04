@@ -27,3 +27,11 @@ export function splitLinks(text: string): Segment[] {
   if (last < text.length) out.push({ text: text.slice(last) })
   return out
 }
+
+// Nomor task bila href adalah tautan task di Redmine yang diatur (mis. https://redmine.x/issues/123#note-2); selain itu null.
+export function redmineIssueId(href: string, baseUrl: string | undefined): number | null {
+  const base = (baseUrl ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase()
+  if (!base) return null
+  const m = href.trim().replace(/^https?:\/\//i, '').match(/^([^?#]+?)\/issues\/(\d+)\/?(?:[?#].*)?$/i)
+  return m && m[1]!.toLowerCase() === base ? Number(m[2]) : null
+}

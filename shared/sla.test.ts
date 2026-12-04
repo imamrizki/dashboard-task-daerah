@@ -421,7 +421,7 @@ describe('antrean kerjakan satu per satu (prioritas & estimasi)', () => {
   const hm = (t: number) => new Date(t).toTimeString().slice(0, 5)
   const spans = (q: ReturnType<typeof queueByIssue>, id: number) => (q.get(id)?.spans ?? []).map((x) => [x.cause, x.other, hm(x.from), hm(x.to)])
 
-  it('urutan prioritas: Immediate/Urgent/High selalu dihitung; Normal/Low antre di belakang yang lebih didahulukan', () => {
+  it('urutan prioritas: semua antre di belakang task yang lebih didahulukan (Immediate > Urgent > High > Normal > Low)', () => {
     expect(['Immediate', 'Urgent', 'High', 'Normal', 'Low', 'Lainnya'].map(priorityRank)).toEqual([5, 4, 3, 2, 1, 2])
     // T1 Immediate dikerjakan 09:10–10:00 lalu dioper ke QA. T4 Normal (09:00) dan T6 Normal (di-assign 09:05).
     const t1 = task(1, 'Immediate', { status: { id: 17, name: 'Ready to test' }, assignedTo: { id: 9, name: 'QA' } }, '1 Jam')
@@ -440,8 +440,16 @@ describe('antrean kerjakan satu per satu (prioritas & estimasi)', () => {
     // T1 sudah dioper ke QA: hanya ada di snapshot.past. Tanpa itu, periode sibuk 09:10–10:00 hilang.
     const q = queueByIssue([t2, t3, t4, t5, t6], ME, S, now)
     const qp = queueByIssue([t2, t3, t4, t5, t6, t1], ME, S, now)
-    expect(qp.get(2)).toBeUndefined()
-    expect(qp.get(3)).toBeUndefined()
+    // Urgent dan High antre di belakang Immediate (menunggu lalu In Progress); sesudahnya Urgent paling didahulukan.
+    expect(spans(qp, 2)).toEqual([
+      ['behind', 1, '09:00', '09:10'],
+      ['busy', 1, '09:10', '10:00']
+    ])
+    expect(spans(qp, 3)).toEqual([
+      ['behind', 1, '09:00', '09:10'],
+      ['busy', 1, '09:10', '10:00'],
+      ['behind', 2, '10:00', '10:30']
+    ])
     expect(spans(qp, 4)).toEqual([
       ['behind', 1, '09:00', '09:10'],
       ['busy', 1, '09:10', '10:00'],
@@ -455,8 +463,51 @@ describe('antrean kerjakan satu per satu (prioritas & estimasi)', () => {
     const r4 = evaluateSla(t4, t4.log, S, now, [], qp.get(4)?.intervals)!
     expect(r4).toMatchObject({ state: 'queued', remaining: 10 })
     expect(r4.active).toMatchObject({ no: 2, queued: true, minutes: 0 })
-    // Urgent tetap dihitung sejak 09:00.
-    expect(evaluateSla(t2, t2.log, S, now, [], qp.get(2)?.intervals)).toMatchObject({ state: 'over', remaining: -80 })
+    // Urgent dihitung sejak T1 keluar dari In Progress (10:00): 30 menit dari batas 10 menit.
+    expect(evaluateSla(t2, t2.log, S, now, [], qp.get(2)?.intervals)).toMatchObject({ state: 'over', remaining: -20 })
+  })
+
+  it('kasus #146103/#146105: Urgent di-assign selagi Urgent lain dikerjakan dihitung mulai task itu selesai', () => {
+    // A (Urgent) di-assign 10:25, In Progress 10:29, Ready to test 10:50. B (Urgent) di-assign 10:27, In Progress 10:51.
+    const a = task(1, 'Urgent', { status: { id: 17, name: 'Ready to test' } }, '')
+    a.estimatedHours = 2
+    a.tracker = 'Enhancement'
+    a.log = [asg(23, 10, 25), st(23, 10, 29, 'New', 'In Progress'), st(23, 10, 50, 'In Progress', 'Ready to test')]
+    const b = task(2, 'Urgent', { status: { id: 2, name: 'In Progress' } }, '')
+    b.estimatedHours = 2
+    b.tracker = 'Enhancement'
+    b.log = [asg(23, 10, 27), st(23, 10, 51, 'New', 'In Progress')]
+    const now = at(23, 11, 0)
+    const q = queueByIssue([a, b], ME, S, now)
+    expect(spans(q, 2)).toEqual([
+      ['behind', 1, '10:27', '10:29'],
+      ['busy', 1, '10:29', '10:50']
+    ])
+    const r = evaluateSla(b, b.log, S, now, [], q.get(2)?.intervals)!
+    expect(r.stages.find((x) => x.label === 'Assigned → In Progress')).toMatchObject({ minutes: 1, excluded: 23, over: false })
+
+    // Task In Progress berprioritas lebih rendah tidak menahan task yang lebih penting.
+    const low = task(3, 'Normal', { status: { id: 2, name: 'In Progress' } }, '4 Jam')
+    low.log = [asg(23, 10, 0), st(23, 10, 0, 'New', 'In Progress')]
+    const urgent = task(4, 'Urgent')
+    urgent.log = [asg(23, 10, 10)]
+    expect(queueByIssue([low, urgent], ME, S, now).get(4)).toBeUndefined()
+  })
+
+  it('kasus #146122: Assigned → In Progress pribadi dihitung sejak di-assign ke saya; laporan tetap sejak assign pertama', () => {
+    // Dibuat 13:52 ter-assign ke Rayyan (orang), dipindah ke grup 248, lalu ke saya 14:01; In Progress 14:26.
+    const t = issue({ id: 9, tracker: 'Enhancement', estimatedHours: 2, assignedTo: { id: ME, name: 'Saya' }, status: { id: 2, name: 'In Progress' }, createdOn: iso(23, 13, 52) })
+    t.log = [asg(23, 13, 52, '248', '234'), asg(23, 14, 1, '5', '248'), st(23, 14, 26, 'New', 'In Progress')]
+    const now = at(23, 14, 30)
+    const stage = (meId?: number) => evaluateSla(t, t.log, S, now, [248], [], meId)!.stages.find((x) => x.label === 'Assigned → In Progress')!
+    // Pedoman (laporan): sejak assign pertama ke orang (dibuat, 13:52) → 34 menit, lewat.
+    expect(stage()).toMatchObject({ minutes: 34, over: true, excluded: 0 })
+    // Pemantauan pribadi: sejak di-assign ke saya (14:01) → 25 menit; 9 menit sebelumnya tidak dibebankan.
+    expect(stage(ME)).toMatchObject({ minutes: 25, over: true, excluded: 9 })
+    // Dibuat langsung untuk saya: tidak ada yang dikecualikan.
+    const u = issue({ id: 10, tracker: 'Enhancement', estimatedHours: 2, assignedTo: { id: ME, name: 'Saya' }, createdOn: iso(23, 13, 52) })
+    u.log = []
+    expect(evaluateSla(u, u.log, S, at(23, 13, 57), [248], [], ME)!.active).toMatchObject({ no: 2, minutes: 5, excluded: 0 })
   })
 
   it('sebatas estimasi: lewat estimasi task In Progress, task lain kembali dihitung', () => {

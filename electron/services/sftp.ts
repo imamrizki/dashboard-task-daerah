@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream, createWriteStream, mkdirSync, rmSync, statSync, unwatchFile, watchFile } from 'node:fs'
-import { basename, join, posix } from 'node:path'
+import { basename, dirname, join, posix } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { Client, SFTPWrapper } from 'ssh2'
 import type { Readable } from 'node:stream'
@@ -12,6 +12,11 @@ const MAX_EDIT_BYTES = 100 * 1024 * 1024
 const MAX_SESSIONS = 10
 // Antrean transfer per sesi: bila melebihi batas ini, baris selesai yang paling lama dibuang.
 const MAX_TRANSFERS = 100
+// Berkas yang diawasi untuk diunggah balik (lintas sesi); yang paling lama dilepas bila melebihi batas.
+const MAX_EDITS = 50
+const MAX_EVENTS = 100
+// Batas panjang path lokal (Windows MAX_PATH 260) sebelum memakai folder pendek ber-hash.
+const MAX_LOCAL_PATH = 240
 const UNSAFE_LOCAL = /["&|<>^%]/
 
 export interface SftpDeps {
@@ -22,9 +27,15 @@ export interface SftpDeps {
   launchEditor: (localPath: string) => void | Promise<void>
   idleMs?: number
   pollMs?: number
+  // Dipanggil bila unggah balik gagal saat file manager sudah ditutup (tidak ada yang menampilkan galatnya).
+  onBackgroundError?: (remote: string, message: string) => void
 }
 
+// Berkas yang sedang diedit: tetap diawasi walau file manager ditutup; saat disimpan diunggah lewat sesi
+// dengan login yang sama, atau sesi latar yang disambungkan ulang otomatis.
 interface EditState {
+  key: string
+  remote: string
   busy: boolean
   again: boolean
 }
@@ -34,7 +45,8 @@ interface Session {
   sftp: SFTPWrapper
   label: string
   last: number
-  edits: Map<string, EditState>
+  // Sesi latar untuk unggah balik setelah file manager ditutup (tidak dipegang UI).
+  background: boolean
   events: SftpEvent[]
   transfers: SftpTransfer[]
   // Nama -> id yang pernah terlihat di listing (SFTP hanya menerima id numerik saat chown).
@@ -62,6 +74,9 @@ export function parseLongname(l: unknown): { owner: string; group: string } | nu
   return m ? { owner: m[1]!, group: m[2]! } : null
 }
 
+// Satu segmen path lokal yang aman untuk Windows dan baris perintah editor.
+const seg = (x: string): string => x.replace(/:/g, '_').replace(/[^\w.\- ()@]/g, '_').replace(/[. ]+$/, '_') || '_'
+
 const cleanPath = (p: unknown): string => {
   if (typeof p !== 'string' || p === '' || p.includes('\0')) throw new AppError('INVALID', 'Path tidak valid.')
   return p
@@ -69,6 +84,11 @@ const cleanPath = (p: unknown): string => {
 
 export class SftpManager {
   private readonly sessions = new Map<string, Session>()
+  // Path lokal -> berkas yang diedit, bertahan setelah sesinya ditutup.
+  private readonly edits = new Map<string, EditState>()
+  // Login per label sesi, untuk menyambung ulang saat menyimpan; dibuang bila tak ada lagi berkas yang diedit.
+  private readonly logins = new Map<string, { opts: ConnectOpts; title: string }>()
+  private readonly reconnecting = new Map<string, Promise<Session>>()
   private nextTransfer = 1
   private timer: ReturnType<typeof setInterval> | null = null
 
@@ -85,8 +105,26 @@ export class SftpManager {
     }, Math.min(60_000, idle)).unref()
   }
 
-  async connect(opts: ConnectOpts, label: string): Promise<SftpSession> {
-    if (this.sessions.size >= MAX_SESSIONS) throw new AppError('INVALID', 'Terlalu banyak sesi SFTP terbuka. Tutup salah satu dulu.')
+  // title: nama tampilan (mis. "KAB. X (host:port)"), dipakai sebagai nama folder temp edit.
+  async connect(opts: ConnectOpts, label: string, title = label): Promise<SftpSession> {
+    const { sid, session } = await this.open(opts, label, false)
+    this.logins.set(label, { opts, title })
+    let home = '/'
+    try {
+      home = await call<string>((cb) => session.sftp.realpath('.', cb))
+    } catch {
+      /* pakai / */
+    }
+    return { sid, label, home }
+  }
+
+  private async open(opts: ConnectOpts, label: string, background: boolean): Promise<{ sid: string; session: Session }> {
+    if (this.sessions.size >= MAX_SESSIONS) {
+      // Sesi latar boleh dikorbankan; tersambung ulang sendiri bila diperlukan.
+      const bg = [...this.sessions].find(([, s]) => s.background)
+      if (bg) this.disconnect(bg[0])
+      else throw new AppError('INVALID', 'Terlalu banyak sesi SFTP terbuka. Tutup salah satu dulu.')
+    }
     const conn = await connectSsh(opts, this.deps.known)
     let sftp: SFTPWrapper
     try {
@@ -96,24 +134,37 @@ export class SftpManager {
       throw new AppError('SFTP', `Subsystem SFTP tidak tersedia: ${(e as Error).message}`)
     }
     const sid = randomBytes(16).toString('hex')
-    const session: Session = { conn, sftp, label, last: Date.now(), users: new Map(), groups: new Map(), edits: new Map(), events: [], transfers: [] }
+    const session: Session = { conn, sftp, label, last: Date.now(), background, users: new Map(), groups: new Map(), events: [], transfers: [] }
     conn.on('close', () => this.sessions.delete(sid))
     this.sessions.set(sid, session)
-    let home = '/'
-    try {
-      home = await call<string>((cb) => sftp.realpath('.', cb))
-    } catch {
-      /* pakai / */
+    return { sid, session }
+  }
+
+  // Sesi untuk unggah balik: sesi terbuka dengan login yang sama, atau sambungkan ulang di latar.
+  private sessionFor(key: string): Promise<Session> {
+    const open = [...this.sessions.values()].filter((s) => s.label === key)
+    const live = open.find((s) => !s.background) ?? open[0]
+    if (live) {
+      live.last = Date.now()
+      return Promise.resolve(live)
     }
-    return { sid, label, home }
+    const pending = this.reconnecting.get(key)
+    if (pending) return pending
+    const login = this.logins.get(key)
+    if (!login) return Promise.reject(new AppError('NO_SESSION', 'Login untuk menyimpan berkas ini sudah tidak ada. Buka ulang file manager.'))
+    const p = this.open(login.opts, key, true)
+      .then((r) => r.session)
+      .finally(() => this.reconnecting.delete(key))
+    this.reconnecting.set(key, p)
+    return p
   }
 
   disconnect(sid: string): void {
     const s = this.sessions.get(sid)
     if (!s) return
     this.sessions.delete(sid)
-    for (const local of s.edits.keys()) unwatchFile(local)
-    rmSync(join(this.deps.editDir, sid), { recursive: true, force: true })
+    // Berkas yang sedang diedit tetap diawasi; login dibuang hanya bila tak ada lagi yang memakainya.
+    if (![...this.edits.values()].some((e) => e.key === s.label) && ![...this.sessions.values()].some((x) => x.label === s.label)) this.logins.delete(s.label)
     try {
       s.conn.end()
     } catch {
@@ -123,12 +174,27 @@ export class SftpManager {
 
   closeAll(): void {
     for (const sid of [...this.sessions.keys()]) this.disconnect(sid)
+    for (const local of this.edits.keys()) unwatchFile(local)
+    this.edits.clear()
+    this.logins.clear()
+    rmSync(this.deps.editDir, { recursive: true, force: true })
     if (this.timer) clearInterval(this.timer)
     this.timer = null
   }
 
+  // Jumlah sesi yang dibuka file manager (tanpa sesi latar unggah balik).
   count(): number {
-    return this.sessions.size
+    return [...this.sessions.values()].filter((s) => !s.background).length
+  }
+
+  // Path lokal mengikuti nama server dan path di server: <temp>/<nama server>/var/www/.../berkas.
+  private localFor(label: string, remote: string): string {
+    const title = this.logins.get(label)?.title ?? label
+    const parts = remote.split('/').filter((x) => x && x !== '.' && x !== '..').map(seg)
+    const full = join(this.deps.editDir, seg(title), ...parts)
+    if (full.length <= MAX_LOCAL_PATH) return full
+    const hash = createHash('sha1').update(remote).digest('hex').slice(0, 10)
+    return join(this.deps.editDir, seg(title).slice(0, 60), '_', hash, parts[parts.length - 1]!.slice(-80))
   }
 
   private get(sid: string): Session {
@@ -334,57 +400,70 @@ export class SftpManager {
         throw new AppError('TOO_LARGE', `Berkas ${Math.round(st.size / 1048576)} MB terlalu besar untuk dibuka di editor (maks 100 MB). Gunakan unduh.`)
       }
 
-      const safeName = posix.basename(path).replace(/[^\w.\- ]/g, '_') || 'file'
-      const hash = createHash('sha1').update(path).digest('hex').slice(0, 10)
-      const local = join(this.deps.editDir, sid, hash, safeName)
+      const local = this.localFor(session.label, path)
       if (UNSAFE_LOCAL.test(local)) throw new AppError('INVALID', 'Path folder temp mengandung karakter tidak aman.')
-      mkdirSync(join(this.deps.editDir, sid, hash), { recursive: true })
+      mkdirSync(dirname(local), { recursive: true })
 
       unwatchFile(local)
+      this.edits.delete(local)
       const t = this.track(session, 'edit', posix.basename(path), path, local, st.size)
       await this.copy(t, sftp.createReadStream(path), createWriteStream(local))
 
-      session.edits.set(local, { busy: false, again: false })
+      this.edits.set(local, { key: session.label, remote: path, busy: false, again: false })
+      for (const old of [...this.edits.keys()].slice(0, Math.max(0, this.edits.size - MAX_EDITS))) {
+        unwatchFile(old)
+        this.edits.delete(old)
+      }
       watchFile(local, { interval: this.deps.pollMs ?? 700 }, (cur, prev) => {
-        if (cur.mtimeMs !== prev.mtimeMs) this.syncBack(session, local, path)
+        if (cur.mtimeMs !== prev.mtimeMs) this.syncBack(local)
       })
       try {
         await this.deps.launchEditor(local)
       } catch (e) {
         unwatchFile(local)
-        session.edits.delete(local)
+        this.edits.delete(local)
         throw e
       }
     })
   }
 
   // Mengunggah balik hasil edit; perubahan beruntun digabung (satu unggahan berjalan, sisanya diulang sekali).
-  private syncBack(session: Session, local: string, remote: string): void {
-    const edit = session.edits.get(local)
+  private syncBack(local: string): void {
+    const edit = this.edits.get(local)
     if (!edit) return
     if (edit.busy) {
       edit.again = true
       return
     }
     edit.busy = true
-    const finish = (ok: boolean, error?: string) => {
+    const { remote } = edit
+    const finish = (session: Session | null, ok: boolean, error?: string) => {
       edit.busy = false
-      session.events.push({ path: remote, ok, error, time: Date.now() })
-      if (edit.again) {
+      if (session) {
+        session.events.push({ path: remote, ok, error, time: Date.now() })
+        if (session.events.length > MAX_EVENTS) session.events.splice(0, session.events.length - MAX_EVENTS)
+      }
+      if (!ok && (!session || session.background)) this.deps.onBackgroundError?.(remote, error ?? 'Gagal menyimpan.')
+      if (edit.again && this.edits.get(local) === edit) {
         edit.again = false
-        this.syncBack(session, local, remote)
+        this.syncBack(local)
       }
     }
-    let size = 0
-    try {
-      size = statSync(local).size
-    } catch {
-      /* gagal dibaca: dilaporkan oleh pipeline */
-    }
-    const t = this.track(session, 'save', posix.basename(remote), local, remote, size)
-    this.copy(t, createReadStream(local), session.sftp.createWriteStream(remote)).then(
-      () => finish(true),
-      (e: Error) => finish(false, e.message)
+    this.sessionFor(edit.key).then(
+      (session) => {
+        let size = 0
+        try {
+          size = statSync(local).size
+        } catch {
+          /* gagal dibaca: dilaporkan oleh pipeline */
+        }
+        const t = this.track(session, 'save', posix.basename(remote), local, remote, size)
+        this.copy(t, createReadStream(local), session.sftp.createWriteStream(remote)).then(
+          () => finish(session, true),
+          (e: Error) => finish(session, false, e.message)
+        )
+      },
+      (e: Error) => finish(null, false, e.message)
     )
   }
 

@@ -46,7 +46,7 @@ const writeLastDir = (label: string, dir: string) => {
   }
 }
 
-export function FileManager({ target }: { target: FmTarget }) {
+export function FileManager({ target, hidden = false }: { target: FmTarget; hidden?: boolean }) {
   const closeFm = useStore((s) => s.closeFm)
   const showToast = useStore((s) => s.showToast)
   const askText = useStore((s) => s.askText)
@@ -302,7 +302,7 @@ export function FileManager({ target }: { target: FmTarget }) {
 
   // ---- tampilan ----
   return (
-    <div className="overlay task-overlay" role="dialog" aria-modal="true" aria-label="File manager">
+    <div className={`overlay task-overlay ${hidden ? 'parked' : ''}`} role="dialog" aria-modal="true" aria-label="File manager" aria-hidden={hidden || undefined}>
       <div
         className={`modal fm ${dragging ? 'dragging' : ''}`}
         onDragOver={(e) => {

@@ -38,7 +38,7 @@ export function buildRows(
       dueToday: isDueToday(issue, bucket, today),
       area,
       key: area ? areaProductKey(area.code, productName(issue.product)) : null,
-      sla: s.sla.enabled ? evaluateSla(issue, issue.log, s.sla, now, groupIds, queue.get(issue.id)?.intervals) : null,
+      sla: s.sla.enabled ? evaluateSla(issue, issue.log, s.sla, now, groupIds, queue.get(issue.id)?.intervals, meId) : null,
       queue: queue.get(issue.id) ?? null
     }
   })

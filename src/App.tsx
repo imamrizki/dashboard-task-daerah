@@ -165,7 +165,8 @@ export function App() {
       ))}
       {/* Sesudah TaskDetail agar Pengaturan/Vault dari sidebar tampil di atas modal task. */}
       <SettingsModal />
-      {fm && <FileManager target={fm} />}
+      {/* File manager milik menu Server: diparkir (tetap tersambung, folder tidak hilang) saat pindah menu. */}
+      {fm && <FileManager target={fm} hidden={rm.mode !== 'servers'} />}
       <TerminalDialog />
       {unlockOpen && <UnlockDialog />}
       <PromptDialog />

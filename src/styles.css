@@ -764,6 +764,8 @@ td.center-cell {
 /* Modal task milik menu lain: tak terlihat dan tak bisa diklik/difokus, tapi tetap terpasang
    (visibility, bukan display:none, agar posisi scroll tidak hilang). */
 .task-layer.parked,
+.overlay.parked,
+.overlay.parked *,
 .task-layer.parked * {
   visibility: hidden !important;
   pointer-events: none !important;
@@ -1265,15 +1267,96 @@ button {
 
 .sla-panel {
   margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.sla-panel h3 {
-  font-size: 14px;
-  margin-bottom: 4px;
+.sla-head {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.sla-head h3 {
+  font-size: 14px;
+  margin: 0;
+}
+
+.sla-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.sla-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  min-width: 0;
+}
+
+.sla-stat.ok {
+  border-left-color: var(--accent-green);
+}
+
+.sla-stat.warn {
+  border-left-color: var(--accent-amber);
+}
+
+.sla-stat.bad {
+  border-left-color: var(--err-text);
+}
+
+.sla-stat-label {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.sla-stat b {
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.sla-stat.bad b {
+  color: var(--err-text);
+}
+
+.sla-stat-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sla-queue {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent-blue);
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.sla-queue ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sla-queue-min {
+  display: inline-block;
+  min-width: 64px;
+  font-weight: 600;
 }
 
 .sla-table {
@@ -1285,21 +1368,70 @@ button {
 .sla-table th,
 .sla-table td {
   text-align: left;
-  padding: 5px 8px;
+  padding: 7px 10px;
   border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.sla-table tbody tr:last-child td {
+  border-bottom: none;
 }
 
 .sla-table th {
   color: var(--muted);
   font-weight: 600;
+  font-size: 11.5px;
+}
+
+.sla-stage {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.sla-no {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+
+.sla-dur {
+  min-width: 140px;
+}
+
+.sla-bar {
+  height: 5px;
+  margin: 4px 0 2px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.sla-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent-green);
+}
+
+.sla-bar.warn span {
+  background: var(--accent-amber);
+}
+
+.sla-bar.bad span {
+  background: var(--err-text);
 }
 
 .sla-table tr.sla-other td {
   color: var(--muted);
-}
-
-.sla-table tr.sla-over-other td {
-  background: var(--warn-bg);
 }
 
 .text-bad {
@@ -1311,7 +1443,28 @@ button {
 }
 
 .sla-table tr.sla-active td {
-  background: var(--warn-bg);
+  background: var(--panel-2);
+}
+
+.sla-table tr.sla-active .sla-no {
+  background: var(--accent-purple);
+  border-color: var(--accent-purple);
+  color: var(--accent-text);
+}
+
+.sla-help {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sla-help summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.sla-help ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
 }
 
 .journal {
@@ -3453,4 +3606,15 @@ svg.lucide.big-ok {
 }
 .points-list section + section .tasklist-group {
   border-top: 1px solid var(--border);
+}
+
+.sla-table tr.sla-section td {
+  padding: 6px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--panel-2);
+}
+
+.sla-table tr.sla-info td {
+  color: var(--muted);
 }

@@ -217,7 +217,7 @@ describe('edit di editor eksternal', () => {
     await mgr.edit(sid, '/home/tim/app.conf')
     expect(launched).toHaveLength(1)
     const local = launched[0]
-    expect(local.replace(/\\/g, '/')).toContain(`/edit/${sid}/`)
+    expect(local).toBe(join(tmp, 'edit', 'tim@mock', 'home', 'tim', 'app.conf'))
     expect(readFileSync(local, 'utf8')).toBe('v1')
 
     writeFileSync(local, 'v2 diedit')
@@ -246,13 +246,32 @@ describe('edit di editor eksternal', () => {
     m2.closeAll()
   })
 
-  it('menutup sesi menghapus folder temp edit', async () => {
+  it('path lokal mengikuti nama server dan path di server', async () => {
+    srv.put('/var/www/app/x.php', '<?php')
+    const s = await mgr.connect({ host: '127.0.0.1', port: srv.port, username: 'tim', password: 'pw-benar' }, 'tim@mock', 'KAB. CONTOH (10.0.0.1:22)')
+    await mgr.edit(s.sid, '/var/www/app/x.php')
+    expect(launched[0]).toBe(join(tmp, 'edit', 'KAB. CONTOH (10.0.0.1_22)', 'var', 'www', 'app', 'x.php'))
+  })
+
+  it('file manager ditutup: berkas tetap diawasi dan disimpan lewat sambungan ulang di latar', async () => {
     srv.put('/home/tim/a.txt', 'x')
     const { sid } = await open()
     await mgr.edit(sid, '/home/tim/a.txt')
-    expect(existsSync(join(tmp, 'edit', sid))).toBe(true)
+    const local = launched[0]
     mgr.disconnect(sid)
-    expect(existsSync(join(tmp, 'edit', sid))).toBe(false)
+    expect(mgr.count()).toBe(0)
+    expect(existsSync(local)).toBe(true)
+
+    writeFileSync(local, 'diedit setelah ditutup')
+    expect(await until(() => srv.read('/home/tim/a.txt') === 'diedit setelah ditutup')).toBe(true)
+    // Sesi latar tidak dihitung sebagai sesi file manager.
+    expect(mgr.count()).toBe(0)
+    writeFileSync(local, 'lagi')
+    expect(await until(() => srv.read('/home/tim/a.txt') === 'lagi')).toBe(true)
+
+    // Keluar aplikasi: pengawasan berhenti dan folder temp dihapus.
+    mgr.closeAll()
+    expect(existsSync(local)).toBe(false)
   })
 })
 

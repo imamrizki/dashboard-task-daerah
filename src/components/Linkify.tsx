@@ -1,17 +1,22 @@
 import type { ReactNode } from 'react'
-import { splitLinks } from '../lib/links'
+import { redmineIssueId, splitLinks } from '../lib/links'
+import { useRm } from '../rmStore'
 import { useStore } from '../store'
 
 // Tautan dibuka di browser sistem lewat IPC (renderer tidak boleh menavigasi sendiri).
+// Tautan task Redmine dibuka di dalam aplikasi (modal task), bukan di browser.
 export function ExtLink({ href, children }: { href: string; children?: ReactNode }) {
   const openLink = useStore((s) => s.openLink)
+  const baseUrl = useRm((s) => s.settings?.baseUrl)
+  const issueId = redmineIssueId(href, baseUrl)
   return (
     <a
       href={href}
-      title={href}
+      title={issueId !== null ? `Buka task #${issueId} di aplikasi` : href}
       onClick={(e) => {
         e.preventDefault()
-        void openLink(href)
+        if (issueId !== null) useRm.getState().openTask(issueId)
+        else void openLink(href)
       }}
     >
       {children ?? href}

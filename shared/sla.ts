@@ -212,11 +212,11 @@ export function slaCategory(issue: RmIssue, kind: SlaKind, s: SlaSettings): SlaC
 //
 // Aturan pemantauan pribadi (di luar pedoman; bisa dimatikan lewat queueOne). Berlaku untuk tahapan yang menunggu saya
 // mulai kerjakan: Assigned → In Progress dan Test-Failed → In Progress.
-// 1. Prioritas Immediate, Urgent, dan High selalu dihitung.
-// 2. Selama ada task saya yang In Progress, task menunggu berprioritas di bawahnya (Normal, Low) antre.
-// 3. Selama tidak ada yang In Progress, hanya task menunggu paling didahulukan yang dihitung
+// 1. Selama ada task saya yang In Progress, task menunggu dengan prioritas sama atau lebih rendah antre (dihitung mulai
+//    task itu keluar dari In Progress). Task menunggu yang prioritasnya lebih tinggi tetap dihitung (seharusnya didahulukan).
+// 2. Selama tidak ada yang In Progress, hanya task menunggu paling didahulukan yang dihitung
 //    (Immediate > Urgent > High > Normal > Low, lalu yang paling lama di-assign); sisanya antre.
-// 4. Task In Progress hanya membuat task lain antre selama masih dalam batas In Progress-nya (estimasi waktu);
+// 3. Task In Progress hanya membuat task lain antre selama masih dalam batas In Progress-nya (estimasi waktu);
 //    sesudah itu task lain dihitung lagi.
 // "Saya" = assignee saat itu (dari riwayat), sehingga periode sibuk tidak hilang saat task dioper ke QA atau ditutup.
 // Prioritas juga mengikuti riwayat (prioritas yang berlaku pada waktu itu).
@@ -224,8 +224,6 @@ export function slaCategory(issue: RmIssue, kind: SlaKind, s: SlaSettings): SlaC
 export type Interval = [number, number]
 
 const PRIORITY_RANK: Record<string, number> = { immediate: 5, urgent: 4, high: 3, normal: 2, low: 1 }
-// Peringkat minimal yang selalu dihitung (High ke atas).
-const ALWAYS_COUNTED = 3
 export const priorityRank = (name: string): number => PRIORITY_RANK[norm(name)] ?? 2
 
 // Menit kerja ditambahkan ke suatu waktu: waktu saat `minutes` menit kerja sejak `from` habis.
@@ -370,8 +368,9 @@ export function queueByIssue(issues: readonly RmIssue[], meId: number | undefine
     busy.sort(order)
     const leader = busy.length === 0 ? [...waiting].sort(order)[0]! : null
     for (const w of waiting) {
-      if (priorityRank(w.g.priority) >= ALWAYS_COUNTED) continue
-      const by = busy[0] ?? (leader && leader.id !== w.id ? leader : null)
+      // Task In Progress berprioritas lebih rendah tidak menahan task yang lebih penting.
+      const top = busy[0] && priorityRank(busy[0].g.priority) >= priorityRank(w.g.priority) ? busy[0] : null
+      const by = busy.length > 0 ? top : leader && leader.id !== w.id ? leader : null
       if (!by) continue
       const cause: QueueSpan['cause'] = busy.length > 0 ? 'busy' : 'behind'
       let info = result.get(w.id)
@@ -465,13 +464,16 @@ export function deploySchedule(issue: Pick<RmIssue, 'deployDate' | 'deployTime'>
 
 // groupIds: id grup/antrean tim. Penugasan ke grup belum dihitung sebagai Assign Time; yang dihitung adalah penugasan ke orang.
 // queue: rentang antre task ini dari queueByIssue; dipakai bila queueOne aktif.
+// meId: pemantauan pribadi. Tahap Assigned → In Progress baru dihitung sejak task di-assign ke saya (menit saat task masih di
+// orang lain/grup tidak dibebankan ke saya). Laporan per daerah tidak mengirim meId sehingga tetap mengikuti pedoman.
 export function evaluateSla(
   issue: RmIssue,
   log: SlaEvent[] | undefined,
   s: SlaSettings,
   now: number,
   groupIds: readonly number[] = [],
-  queue: readonly Interval[] = []
+  queue: readonly Interval[] = [],
+  meId?: number
 ): SlaResult | null {
   const kind = slaKind(issue.tracker)
   const created = Date.parse(issue.createdOn)
@@ -490,6 +492,22 @@ export function evaluateSla(
   const queueOn = s.queueOne && queue.length > 0
   const queueable = (no: number) => no === 1 || (kind === 'dev' && no === 5 && failed)
   const queuedMin = (no: number, a: number, b: number) => (queueOn && queueable(no) ? queue.reduce((n, [x, y]) => n + W(Math.max(a, x), Math.min(b, y)), 0) : 0)
+  // Saat task pertama kali menjadi milik saya (null = tidak diketahui / bukan pemantauan pribadi).
+  const me = meId === undefined ? null : String(meId)
+  const assignLog = log.filter((e) => e.field === 'assignee')
+  const firstMine = assignLog.find((e) => e.to === me)
+  const mineAt =
+    me === null
+      ? null
+      : assignLog.length > 0 && assignLog[0]!.from === me
+        ? created
+        : firstMine
+          ? Date.parse(firstMine.at)
+          : assignLog.length === 0 && issue.assignedTo?.id === meId
+            ? created
+            : null
+  // Menit tahap Assigned → In Progress sebelum task menjadi milik saya.
+  const beforeMine = (no: number, a: number, b: number) => (no === 1 && mineAt !== null && mineAt > a ? W(a, Math.min(b, mineAt)) : 0)
 
   // Assign Time: saat pertama kali ditugaskan ke orang (bukan grup). Bila perubahan assignee pertama berasal dari orang, berarti sudah sejak dibuat.
   const groups = new Set(groupIds)
@@ -536,7 +554,7 @@ export function evaluateSla(
   const roleOf = (no: number): SlaRole => (no === 5 && failed ? 'dev' : roles[no]!)
   const close = (t: number, by: string) => {
     if (!open) return
-    const queued = queuedMin(open.no, open.start, t)
+    const queued = queuedMin(open.no, open.start, t) + beforeMine(open.no, open.start, t)
     const minutes = Math.max(0, W(open.start, t) - open.paused - queued)
     const limit = limitFor(open)
     stages.push({
@@ -668,7 +686,7 @@ export function evaluateSla(
   const openNow = open as Open | null
   if (openNow && !finished && !cancelled) {
     const pausedNow = pauseAt !== null ? W(Math.max(pauseAt, openNow.start), now) : 0
-    const queued = queuedMin(openNow.no, openNow.start, now)
+    const queued = queuedMin(openNow.no, openNow.start, now) + beforeMine(openNow.no, openNow.start, now)
     const minutes = Math.max(0, W(openNow.start, now) - openNow.paused - pausedNow - queued)
     const limit = limitFor(openNow)
     active = {
@@ -797,7 +815,7 @@ export function slaEvents(
   }
   for (const i of issues) {
     if (i.closed || bucketOf(i, s) !== 'mine') continue
-    const r = evaluateSla(i, i.log, s.sla, now, groupIds, queue.get(i.id)?.intervals)
+    const r = evaluateSla(i, i.log, s.sla, now, groupIds, queue.get(i.id)?.intervals, meId)
     const a = r?.active
     if (!r || !a || !a.mine || a.limit === null || (r.state !== 'over' && r.state !== 'warn')) continue
     const key = `sla-${r.state}:${i.id}:${a.no}:${a.start}`

@@ -159,8 +159,9 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
           </label>
           <label className="check">
             <input type="checkbox" checked={sla.queueOne} disabled={!sla.enabled} onChange={(e) => setSla('queueOne', e.target.checked)} />
-            Kerjakan satu per satu (pemantauan pribadi, di luar pedoman): task Normal/Low tidak dihitung selama ada task lain saya yang
-            In Progress (sebatas estimasinya) atau ada task menunggu yang lebih didahulukan. Immediate, Urgent, dan High selalu dihitung.
+            Kerjakan satu per satu (pemantauan pribadi, di luar pedoman): task menunggu tidak dihitung selama ada task lain saya yang
+            In Progress dengan prioritas sama atau lebih tinggi (sebatas estimasinya), atau ada task menunggu yang lebih didahulukan
+            (Immediate &gt; Urgent &gt; High &gt; Normal &gt; Low, lalu yang paling lama di-assign).
             Berlaku untuk Assigned → In Progress dan Test-Failed → In Progress
           </label>
           <fieldset className="bulk">
