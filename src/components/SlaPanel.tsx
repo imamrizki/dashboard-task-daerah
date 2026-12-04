@@ -66,7 +66,7 @@ export function SlaPanel({ detail }: { detail: RmIssueDetail }) {
   if (after.length > 0 && after[after.length - 1]!.to === null && /resolved|closed|rejected|deployed/i.test(after[after.length - 1]!.from)) after.pop()
 
   return (
-    <section className="sla-panel">
+    <section className={`sla-panel rm-box sla-tone-${b.cls === 'badge-bad' ? 'bad' : b.cls === 'badge-warn' ? 'warn' : b.cls === 'badge-ok' ? 'ok' : 'info'}`}>
       <header className="sla-head">
         <h3>SLA · {r.category.label}</h3>
         <span className={`badge ${b.cls}`} title={b.title}>

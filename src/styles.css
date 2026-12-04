@@ -3618,3 +3618,34 @@ svg.lucide.big-ok {
 .sla-table tr.sla-info td {
   color: var(--muted);
 }
+
+/* Panel SLA di modal task: satu kartu seperti kartu detail task; warna garis kiri mengikuti status SLA. */
+.sla-panel.rm-box {
+  border-left-color: var(--accent-purple);
+}
+
+.sla-panel.sla-tone-ok {
+  border-left-color: var(--accent-green);
+}
+
+.sla-panel.sla-tone-warn {
+  border-left-color: var(--accent-amber);
+}
+
+.sla-panel.sla-tone-bad {
+  border-left-color: var(--err-text);
+}
+
+.sla-panel.rm-box .sla-stat,
+.sla-panel.rm-box .sla-queue {
+  background: var(--panel);
+}
+
+.sla-panel.rm-box .sla-stat.ok {
+  border-left-color: var(--accent-green);
+}
+
+.sla-panel.rm-box .sla-table tr.sla-section td,
+.sla-panel.rm-box .sla-table tr.sla-active td {
+  background: var(--panel-2);
+}
