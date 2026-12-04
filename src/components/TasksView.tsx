@@ -8,6 +8,7 @@ import { fmtPts, pointsInRange, useDayPoints } from '../lib/points'
 import { useTaskRows, useToday } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
 import { PointsDialog } from './PointsDialog'
+import { TaskListDialog, type TaskList } from './TaskListDialog'
 import { fmtDateTime as fmtDate, fmtDue, fmtTime, Kpi, SlaCell, trackerClass } from './taskBits'
 
 const BUCKETS: { id: Bucket; label: string; hint: string }[] = [
@@ -18,7 +19,7 @@ const BUCKETS: { id: Bucket; label: string; hint: string }[] = [
 ]
 
 const hasDeploy = (r: TaskRow) => r.issue.deployDate.trim() !== ''
-const deployKey = (r: TaskRow) => `${r.issue.deployDate} ${/^d{1,2}:d{2}/.test(r.issue.deployTime) ? r.issue.deployTime.padStart(5, '0') : '99:99'}`
+const deployKey = (r: TaskRow) => `${r.issue.deployDate} ${/^\d{1,2}:\d{2}/.test(r.issue.deployTime) ? r.issue.deployTime.padStart(5, '0') : '99:99'}`
 
 export function TasksView() {
   const { settings, snapshot, state, refreshing, bucket, query, areaKey } = useRm()
@@ -84,6 +85,7 @@ export function TasksView() {
   // Pembagian poin harian dihitung dari semua task (bukan hasil filter), karena kelebihan satu hari mendorong hari berikutnya.
   const days = useDayPoints(allRows, settings?.sla)
   const [pointsDay, setPointsDay] = useState<string | null>(null)
+  const [list, setList] = useState<TaskList | null>(null)
 
   if (!settings) return <div className="center">Memuat…</div>
 
@@ -122,6 +124,14 @@ export function TasksView() {
   const running = settings.sla.enabled && settings.sla.queueOne ? inProgressNow(allRows.map((r) => r.issue)) : []
   const pointsTitle = !ranged ? 'Poin · semua tanggal' : from === to ? (from === today ? 'Poin hari ini' : `Poin ${fmtDue(from)}`) : 'Poin periode'
   const cap = settings.sla.pointsPerDay
+  // Keterangan filter yang berlaku untuk daftar di balik kartu.
+  const rangeSub = [
+    !ranged ? 'Semua tanggal' : from === to ? `Start date ${fmtDue(from)}` : `Start date ${fmtDue(from || null)} – ${fmtDue(to || null)}`,
+    areaKey ? areaKey.replace('|', ' · ') : '',
+    query.trim() ? `cari "${query.trim()}"` : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <>
@@ -187,21 +197,55 @@ export function TasksView() {
       </section>
 
       <section className="kpi-grid">
-        <Kpi title="Tugas Saya" value={mine.length} sub="Perlu tindakan Anda" color="var(--accent-blue)" />
+        <Kpi
+          title="Tugas Saya"
+          value={mine.length}
+          sub="Perlu tindakan Anda"
+          color="var(--accent-blue)"
+          onClick={() => setList({ title: 'Tugas Saya', sub: rangeSub, groups: [{ rows: sortRows(mine) }] })}
+          hint="Lihat daftar task Tugas Saya"
+        />
         {settings.sla.enabled && (
           <Kpi
             title={`Lewat SLA · ${tabLabel}`}
             value={slaCount}
             sub={`${slaOverCount} tahap berjalan lewat · ${slaWarnCount} hampir habis`}
             color="var(--err-text)"
+            onClick={() =>
+              setList({
+                title: `Lewat SLA · ${tabLabel}`,
+                sub: rangeSub,
+                groups: [
+                  { label: 'Melanggar SLA', rows: sortRows(tabRows.filter(slaBreached)) },
+                  { label: 'Hampir habis', rows: sortRows(tabRows.filter((r) => slaWarn(r) && !slaBreached(r))) }
+                ]
+              })
+            }
+            hint="Lihat task yang melanggar atau hampir habis SLA-nya"
           />
         )}
-        <Kpi title="Jatuh tempo hari ini" value={dueToday} sub="Belum Ready to test" color="var(--accent-amber)" />
+        <Kpi
+          title="Jatuh tempo hari ini"
+          value={dueToday}
+          sub="Belum Ready to test"
+          color="var(--accent-amber)"
+          onClick={() => setList({ title: 'Jatuh tempo hari ini', sub: rangeSub, groups: [{ rows: sortRows(mine.filter((r) => r.dueToday)) }] })}
+          hint="Lihat task yang jatuh tempo hari ini"
+        />
         <Kpi
           title="Jadwal deploy"
           value={deploys.length}
           sub={deploys.length === 0 ? 'Tidak ada jadwal hari ini' : nextDeploy ? `Hari ini · terdekat ${nextDeploy.slice(0, 5)}` : 'Hari ini · jam bebas'}
           color="var(--accent-purple)"
+          onClick={() =>
+            setList({
+              title: 'Jadwal deploy hari ini',
+              sub: rangeSub,
+              groups: [{ rows: [...deploys].sort((a, b) => deployKey(a).localeCompare(deployKey(b))) }],
+              meta: 'deploy'
+            })
+          }
+          hint="Lihat task yang dijadwalkan deploy hari ini"
         />
         <Kpi
           title={pointsTitle}
@@ -338,6 +382,7 @@ export function TasksView() {
           </table>
         </div>
       )}
+      {list && <TaskListDialog list={list} onClose={() => setList(null)} />}
       {pointsDay && <PointsDialog days={days} date={pointsDay} today={today} onClose={() => setPointsDay(null)} />}
     </>
   )

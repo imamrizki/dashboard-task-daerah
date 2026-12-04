@@ -3440,3 +3440,17 @@ svg.lucide.big-ok {
 .side-brand-text .small {
   font-size: 11.5px;
 }
+
+/* ---- Daftar task di balik kartu ringkasan ---- */
+.tasklist-group {
+  margin: 0;
+  padding: 8px 20px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+}
+.points-list section + section .tasklist-group {
+  border-top: 1px solid var(--border);
+}

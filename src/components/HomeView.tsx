@@ -6,6 +6,7 @@ import { computeKpis } from '../lib/data'
 import { fmtPts, useDayPoints } from '../lib/points'
 import { deploysOn, slaOver, slaWarn, sortRows, type TaskRow } from '../lib/tasks'
 import { PointsDialog } from './PointsDialog'
+import { TaskListDialog, type TaskList } from './TaskListDialog'
 import { useTaskRows, useToday } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
 import { useStore } from '../store'
@@ -59,6 +60,7 @@ export function HomeView() {
   const totalPoints = todayPts?.total ?? 0
   const cap = rmSettings?.sla.pointsPerDay ?? 8
   const [pointsOpen, setPointsOpen] = useState(false)
+  const [list, setList] = useState<TaskList | null>(null)
 
   const goTasks = (b: Bucket = 'mine') => {
     setBucket(b)
@@ -87,8 +89,8 @@ export function HomeView() {
               value={mine.length}
               sub={`Semua tanggal · ${dueToday} jatuh tempo hari ini · ${overdue} lewat`}
               color={overdue > 0 ? 'var(--err-text)' : 'var(--accent-blue)'}
-              onClick={() => goTasks('mine')}
-              hint="Buka task giliran saya"
+              onClick={() => setList({ title: 'Tugas Saya', sub: 'Semua tanggal · urut lewat SLA, lewat jatuh tempo, SLA hampir habis, jatuh tempo hari ini', groups: [{ rows: action }] })}
+              hint="Lihat daftar task giliran saya"
             />
             {slaOn && (
               <Kpi
@@ -96,8 +98,17 @@ export function HomeView() {
                 value={over}
                 sub={`Tahap berjalan peran saya · ${warn} hampir habis`}
                 color={over > 0 ? 'var(--err-text)' : warn > 0 ? 'var(--accent-amber)' : 'var(--accent-green)'}
-                onClick={() => goTasks('mine')}
-                hint="Tahapan SLA peran saya yang sedang berjalan"
+                onClick={() =>
+                  setList({
+                    title: 'Lewat SLA',
+                    sub: 'Tahap berjalan peran saya',
+                    groups: [
+                      { label: 'Lewat SLA', rows: sortRows(mine.filter(slaOver)) },
+                      { label: 'Hampir habis', rows: sortRows(mine.filter(slaWarn)) }
+                    ]
+                  })
+                }
+                hint="Lihat task yang lewat atau hampir habis SLA-nya"
               />
             )}
             <Kpi
@@ -113,7 +124,8 @@ export function HomeView() {
               value={deploys.length}
               sub={deploys[0] ? `Berikutnya ${fmtTime(deploys[0].issue.deployTime) || '-'}` : 'Tidak ada jadwal'}
               color="var(--accent-amber)"
-              onClick={() => goTasks('mine')}
+              onClick={() => setList({ title: 'Deploy Hari Ini', sub: 'Urut jam deploy', groups: [{ rows: deploys }], meta: 'deploy' })}
+              hint="Lihat task yang dijadwalkan deploy hari ini"
             />
           </>
         ) : (
@@ -294,6 +306,7 @@ export function HomeView() {
           </section>
         </div>
       </div>
+      {list && <TaskListDialog list={list} onClose={() => setList(null)} />}
       {pointsOpen && <PointsDialog days={days} date={today} today={today} onClose={() => setPointsOpen(false)} />}
     </div>
   )
