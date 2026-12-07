@@ -1,0 +1,74 @@
+# Catatan Rilis Dashboard Akses Daerah
+
+Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian sebelumnya. `npm run release` menolak berjalan
+bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
+`http://10.168.26.7/dashboard-daerah-update/changelog.html`.
+
+## 2.1.12 · 2026-12-07
+
+- **Catatan rilis** setiap versi kini bisa dibuka lewat URL
+  http://10.168.26.7/dashboard-daerah-update/changelog.html (langsung ke satu versi dengan `#v<versi>`).
+- Banner pembaruan punya tombol **Lihat perubahan** saat versi baru sedang diunduh, siap dipasang, atau tersedia (Portable).
+- Sesudah aplikasi diperbarui, sekali tampil banner "Diperbarui ke versi …" dengan tautan ke catatan rilisnya.
+
+## 2.1.11 · 2026-12-07
+
+- **SLA Test-Passed → Deployed** kini membaca Tanggal Deploy dan Jam Deploy. Selama jadwal deploy belum diisi, tahapan ini
+  tidak dihitung dan berstatus "Belum dijadwalkan deploy", tidak langsung dihitung sejak Test-Passed.
+- Task yang sudah Deployed tanpa jadwal deploy tidak dianggap melanggar di tahap ini.
+- Penjelasan "Cara menghitung" di panel SLA menyebutkan aturan jadwal deploy.
+
+## 2.1.10 · 2026-12-04
+
+- **Panel SLA** di detail task kini satu kartu seperti kartu task di atasnya: ringkasan, rincian antre, tabel tahapan, dan
+  "Cara menghitung" berada di dalam kartu yang sama.
+- Warna tepi kiri kartu mengikuti status SLA: hijau tercapai/aman, kuning hampir habis, merah lewat, ungu antre/jeda/tim lain.
+
+## 2.1.9 · 2026-12-04
+
+- **File manager:** file yang sedang diedit di VS Code tetap tersimpan ke server walau modal file manager sudah ditutup.
+  Folder sementaranya dinamai seperti path di file manager (nama server + path server).
+- **Antrean SLA per prioritas:** task dengan prioritas sama menunggu task yang sedang In Progress; task berprioritas lebih
+  rendah yang In Progress tidak menahan task berprioritas lebih tinggi.
+- **Assigned → In Progress** di pemantauan pribadi dihitung sejak task di-assign ke saya. Laporan per daerah tetap mengikuti
+  pedoman.
+- **Panel SLA baru:** ringkasan pelanggaran saya/tim lain, rincian waktu antre, tabel tahapan dengan PIC, waktu, bilah durasi
+  terhadap batas, dan status. Support/Bug Fix menampilkan perpindahan status sesudah tahap SLA (Testing, Test Passed) sebagai
+  informasi.
+- Tautan task Redmine di deskripsi/catatan dibuka di dalam aplikasi, bukan di browser.
+- Modal file manager tidak lagi tampil di menu lain saat berpindah menu.
+
+## 2.1.8 · 2026-12-04
+
+- Kartu ringkasan di Dashboard dan Tugas (Tugas Saya, Lewat SLA, Jatuh tempo, Deploy) bisa diklik untuk membuka daftar task-nya.
+- Urutan jam di filter Jadwal Deploy diperbaiki.
+
+## 2.1.7 · 2026-12-03
+
+- SLA: aturan kerjakan satu per satu berdasarkan prioritas, estimasi, dan riwayat task.
+- Peringatan bila ada lebih dari satu task In Progress sekaligus.
+
+## 2.1.6 · 2026-12-03
+
+- File manager membuka folder terakhir per login server.
+
+## 2.1.5 · 2026-12-03
+
+- File manager sejajar dengan modal lain; info item terpilih tampil di kanan baris path.
+
+## 2.1.4 · 2026-12-03
+
+- Antrean transfer di file manager (unggah, unduh, buka untuk edit, simpan) dengan progres.
+
+## 2.1.3 · 2026-12-03
+
+- Modal pengaturan dan toast sejajar dengan area konten seperti modal task.
+
+## 2.1.2 · 2026-12-03
+
+- Banner pembaruan menempel di atas saat halaman digulir.
+
+## 2.1.0 · 2026-12-01
+
+- Pembaruan otomatis dari server internal: versi Setup memperbarui sendiri, versi Portable diberi tautan unduh.
+- Item versi di sidebar untuk memeriksa pembaruan; toast tampil di atas modal.

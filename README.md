@@ -59,6 +59,7 @@ Rilis = membangun installer lalu mengunggahnya ke server pembaruan. Aplikasi di 
 | Alamat yang dibaca aplikasi | `http://10.168.26.7/dashboard-daerah-update/` (`publish.url` di `electron-builder.yml`) |
 | Folder di server | `/var/www/updates/dashboard-daerah` |
 | SSH | `root@10.168.26.7`, port `11184`, login dengan SSH key |
+| Catatan rilis | `http://10.168.26.7/dashboard-daerah-update/changelog.html` (per versi: `#v2.1.12`), dibuat dari `CHANGELOG.md` |
 
 ### Persiapan (sekali per komputer)
 
@@ -86,6 +87,8 @@ cd "C:\Damelan\PT. VSI\MBA\dashboard-daerah"
 # 1. Naikkan versi (patch: 2.1.1 -> 2.1.2; atau minor / major)
 npm version patch --no-git-tag-version
 
+# 1b. Tulis perubahan versi ini di bagian teratas CHANGELOG.md:  ## 2.1.2 · <tanggal>  lalu butir "- ..."
+
 # 2. Arahkan ke SSH key (perlu di setiap terminal baru; lewati bila sudah diatur di ~/.ssh/config)
 $env:RELEASE_KEY = "$HOME\.ssh\<nama_key>"
 
@@ -99,6 +102,7 @@ git push
 
 - Rilis berhasil bila keluaran diakhiri `[release] SELESAI: versi … tersedia`. Bisa juga dicek dengan membuka
   `http://10.168.26.7/dashboard-daerah-update/latest.yml`.
+- Lupa langkah 1b? `npm run release` langsung berhenti (sebelum build) karena versi ini belum punya catatan di `CHANGELOG.md`.
 - Lupa langkah 1? Skrip menolak mengunggah karena versinya tidak lebih baru dari server, jadi tidak ada yang rusak.
 - Build sudah jadi tetapi unggahan gagal (misalnya jaringan putus)? Jalankan `npm run release:upload` tanpa build ulang.
 
@@ -110,19 +114,24 @@ git push
    ```bash
    npm version patch --no-git-tag-version   # atau minor / major
    ```
-3. Bangun dan unggah sekaligus:
+3. **Tulis catatan rilis** di bagian teratas `CHANGELOG.md`: judul `## <versi> · <tanggal>` lalu daftar perubahan (`- ...`,
+   boleh **tebal** dan `kode`). Catatan ini tampil di `changelog.html` dan dibuka dari tombol "Lihat perubahan" di banner
+   pembaruan aplikasi.
+4. Bangun dan unggah sekaligus:
    ```powershell
    $env:RELEASE_KEY = "$HOME\.ssh\<nama_key>"   # bila perlu (lihat Persiapan)
    npm run release
    ```
-   Perintah ini menjalankan `npm run dist` (hasil di `release/`), lalu `scripts/release.cjs` yang:
+   Perintah ini memeriksa catatan rilis versi ini di `CHANGELOG.md`, menjalankan `npm run dist` (hasil di `release/`), lalu
+   `scripts/release.cjs` yang:
+   - membuat `release/changelog.html` dari `CHANGELOG.md`;
    - memeriksa berkas di `release/` lengkap dan `latest.yml` sesuai versi `package.json`;
    - memeriksa versi di server lebih lama dari versi lokal;
-   - mengunggah `Setup.exe`, `.blockmap`, dan `Portable.exe` lebih dulu, lalu **`latest.yml` paling akhir**, agar perangkat lain
+   - mengunggah `Setup.exe`, `.blockmap`, `Portable.exe`, dan `changelog.html` lebih dulu, lalu **`latest.yml` paling akhir**, agar perangkat lain
      tidak melihat versi baru sebelum installernya lengkap;
    - memastikan lewat HTTP bahwa server sudah menyajikan versi dan ukuran installer yang benar.
-4. Commit perubahan versi dan push, misalnya `git commit -am "Versi 2.1.1"`.
-5. Periksa hasilnya: buka `http://10.168.26.7/dashboard-daerah-update/latest.yml`, lalu klik item **Versi** di sidebar pada
+5. Commit perubahan versi dan push, misalnya `git commit -am "Versi 2.1.1"`.
+6. Periksa hasilnya: buka `http://10.168.26.7/dashboard-daerah-update/latest.yml`, lalu klik item **Versi** di sidebar pada
    aplikasi yang terpasang.
 
 Bila installer sudah dibangun dan hanya perlu diunggah ulang, jalankan `npm run release:upload`. Tambahkan `-- --force` untuk
@@ -134,7 +143,7 @@ Variabel lingkungan opsional untuk skrip rilis: `RELEASE_SSH` (bawaan `root@10.1
 ### Perawatan server
 
 - Berkas versi lama tidak dihapus otomatis. Hapus manual di `/var/www/updates/dashboard-daerah`, tetapi jangan hapus berkas
-  versi yang tercantum di `latest.yml`.
+  versi yang tercantum di `latest.yml`, dan jangan hapus `changelog.html`.
 - Konfigurasi Apache ada di `/etc/httpd/conf.d/dashboard-daerah-update.conf` (Alias `/dashboard-daerah-update/`). Setelah
   mengubahnya, jalankan `systemctl reload httpd`.
 - Membatalkan rilis yang bermasalah: unggah ulang `latest.yml` versi sebelumnya. Perangkat yang sudah terlanjur memperbarui tetap

@@ -1,6 +1,7 @@
 // Mengunggah hasil `npm run dist` ke server pembaruan (dipanggil oleh `npm run release`).
-// Urutan: Setup.exe + .blockmap + Portable.exe dulu, latest.yml PALING AKHIR, agar aplikasi di perangkat lain
+// Urutan: Setup.exe + .blockmap + Portable.exe + changelog.html dulu, latest.yml PALING AKHIR, agar aplikasi di perangkat lain
 // tidak melihat versi baru sebelum installernya lengkap di server.
+// changelog.html dibuat dari CHANGELOG.md (scripts/changelog.cjs); rilis ditolak bila versi ini belum punya catatan.
 //
 // Pengaturan lewat variabel lingkungan (opsional):
 //   RELEASE_SSH   tujuan SSH            (bawaan: root@10.168.26.7)
@@ -30,6 +31,7 @@ const files = {
   setup: `DashboardAksesDaerah-${version}-Setup.exe`,
   blockmap: `DashboardAksesDaerah-${version}-Setup.exe.blockmap`,
   portable: `DashboardAksesDaerah-${version}-Portable.exe`,
+  changelog: 'changelog.html',
   latest: 'latest.yml'
 }
 
@@ -67,6 +69,10 @@ async function remoteVersion() {
 }
 
 async function main() {
+  // 0. Catatan rilis versi ini wajib ada; buat release/changelog.html.
+  const cl = spawnSync(process.execPath, [join(__dirname, 'changelog.cjs')], { stdio: 'inherit' })
+  if (cl.status !== 0) process.exit(1)
+
   // 1. Berkas lokal lengkap dan latest.yml cocok dengan versi package.json.
   for (const n of Object.values(files)) if (!existsSync(join(ROOT, 'release', n))) fail(`release/${n} tidak ada. Jalankan "npm run dist" dulu.`)
   const localYml = readFileSync(join(ROOT, 'release', files.latest), 'utf8')
@@ -80,7 +86,7 @@ async function main() {
     fail(`versi ${version} tidak lebih baru dari versi di server (${remote}). Naikkan "version" di package.json, lalu "npm run dist" lagi. (--force untuk tetap mengunggah)`)
 
   // 3. Unggah: installer dulu, latest.yml terakhir.
-  scp([files.setup, files.blockmap, files.portable])
+  scp([files.setup, files.blockmap, files.portable, files.changelog])
   scp([files.latest])
 
   // 4. Pastikan server menyajikan berkas yang benar.
@@ -91,7 +97,11 @@ async function main() {
   if (!head.ok || Number(head.headers.get('content-length')) !== size)
     fail(`${files.setup} di server tidak cocok (HTTP ${head.status}, ukuran ${head.headers.get('content-length')} vs ${size}).`)
 
+  const notes = await fetch(url(files.changelog), { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
+  if (!notes.ok || !(await notes.text()).includes(`id="v${version}"`)) fail(`${files.changelog} di server belum memuat catatan versi ${version} (HTTP ${notes.status}).`)
+
   console.log(`\n[release] SELESAI: versi ${version} tersedia di ${URL_BASE}`)
+  console.log(`[release] Catatan rilis: ${url(files.changelog)}#v${version}`)
   console.log('[release] Aplikasi di perangkat lain akan mendeteksinya dalam 15 detik setelah dibuka, atau maksimal 4 jam bila sedang berjalan.')
   console.log('[release] Berkas versi lama di server tidak dihapus otomatis; hapus manual bila perlu.\n')
 }

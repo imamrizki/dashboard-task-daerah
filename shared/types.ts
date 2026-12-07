@@ -540,6 +540,10 @@ export interface RedmineTestInfo {
 
 export type UpdateStatus = 'disabled' | 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'downloaded' | 'error'
 
+// Server pembaruan (sama dengan publish.url di electron-builder.yml) dan catatan rilis per versi (#v<versi>).
+export const UPDATE_URL = 'http://10.168.26.7/dashboard-daerah-update/'
+export const changelogUrl = (version?: string | null) => `${UPDATE_URL}changelog.html${version ? `#v${version}` : ''}`
+
 export interface UpdateState {
   status: UpdateStatus
   current: string

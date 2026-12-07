@@ -3,12 +3,11 @@
 // Versi Portable: tidak bisa memasang sendiri, jadi hanya diberi tautan unduh berkas Portable terbaru.
 import { app, BrowserWindow, Notification } from 'electron'
 import { autoUpdater, type UpdateInfo } from 'electron-updater'
-import type { UpdateState } from '../../shared/types'
+import { UPDATE_URL, type UpdateState } from '../../shared/types'
 import { AppError } from './errors'
 import { openExternal } from './external'
 
-// Harus sama dengan publish.url di electron-builder.yml.
-export const UPDATE_URL = 'http://10.168.26.7/dashboard-daerah-update/'
+export { UPDATE_URL }
 const FIRST_CHECK_MS = 15_000
 const CHECK_EVERY_MS = 4 * 60 * 60 * 1000
 
