@@ -411,6 +411,8 @@ export interface SlaStage {
   excluded: number
   // Tahap Test-Passed → Deployed yang mengacu jadwal deploy: waktu mulai hitungan (ISO); null bila tidak terjadwal.
   scheduled: string | null
+  // Test-Passed → Deployed tanpa Tanggal Deploy: belum dihitung sampai jadwal deploy diisi.
+  unscheduled: boolean
   // Penanggung jawab tahapan, apakah termasuk peran saya, dan siapa yang memindahkan status penutup tahapan.
   role: SlaRole
   mine: boolean
@@ -418,7 +420,7 @@ export interface SlaStage {
 }
 
 // ok/warn/over/paused/queued = tahapan berjalan; met/missed = selesai tanpa/dengan pelanggaran; none = tidak ada batas yang berjalan.
-export type SlaState = 'ok' | 'warn' | 'over' | 'paused' | 'queued' | 'scheduled' | 'met' | 'missed' | 'none'
+export type SlaState = 'ok' | 'warn' | 'over' | 'paused' | 'queued' | 'scheduled' | 'unscheduled' | 'met' | 'missed' | 'none'
 
 export interface SlaResult {
   kind: SlaKind
@@ -450,6 +452,8 @@ interface Open {
   // Batas khusus tahapan ini (mis. deploy "Bebas" = sampai akhir jam kerja) dan penanda mulai dari jadwal deploy.
   limit?: number | null
   sched?: boolean
+  // Test-Passed tanpa jadwal deploy: menit tidak dihitung.
+  unscheduled?: boolean
 }
 
 // Jadwal deploy dari custom field Tanggal Deploy + Jam Deploy (waktu lokal). Jam "Bebas"/kosong: sepanjang jam kerja hari itu (end = akhir jam kerja).
@@ -554,7 +558,7 @@ export function evaluateSla(
   const roleOf = (no: number): SlaRole => (no === 5 && failed ? 'dev' : roles[no]!)
   const close = (t: number, by: string) => {
     if (!open) return
-    const queued = queuedMin(open.no, open.start, t) + beforeMine(open.no, open.start, t)
+    const queued = open.unscheduled ? W(open.start, t) - open.paused : queuedMin(open.no, open.start, t) + beforeMine(open.no, open.start, t)
     const minutes = Math.max(0, W(open.start, t) - open.paused - queued)
     const limit = limitFor(open)
     stages.push({
@@ -571,6 +575,7 @@ export function evaluateSla(
       queued: false,
       excluded: open.paused + queued,
       scheduled: open.sched ? iso(open.start) : null,
+      unscheduled: !!open.unscheduled,
       role: roleOf(open.no),
       mine: mineRoles.has(roleOf(open.no)),
       by
@@ -584,6 +589,8 @@ export function evaluateSla(
     }
     const o: Open = { no, start: t, cycle, paused: 0 }
     // Test-Passed → Deployed: hitungan dimulai dari jadwal deploy (bila Test-Passed lebih awal dari jadwal).
+    // Tanpa Tanggal Deploy, tahapan belum dihitung sampai jadwal deploy diisi.
+    if (kind === 'dev' && !schedule && no === 5 && key === 'passed') o.unscheduled = true
     if (schedule && no === 5 && key === 'passed') {
       if (schedule.end === null) {
         if (schedule.start > t) Object.assign(o, { start: schedule.start, sched: true })
@@ -650,6 +657,7 @@ export function evaluateSla(
           queued: false,
           excluded: 0,
           scheduled: null,
+          unscheduled: false,
           role: roles[k]!,
           mine: mineRoles.has(roles[k]!),
           by
@@ -686,7 +694,9 @@ export function evaluateSla(
   const openNow = open as Open | null
   if (openNow && !finished && !cancelled) {
     const pausedNow = pauseAt !== null ? W(Math.max(pauseAt, openNow.start), now) : 0
-    const queued = queuedMin(openNow.no, openNow.start, now) + beforeMine(openNow.no, openNow.start, now)
+    const queued = openNow.unscheduled
+      ? W(openNow.start, now) - openNow.paused - pausedNow
+      : queuedMin(openNow.no, openNow.start, now) + beforeMine(openNow.no, openNow.start, now)
     const minutes = Math.max(0, W(openNow.start, now) - openNow.paused - pausedNow - queued)
     const limit = limitFor(openNow)
     active = {
@@ -703,6 +713,7 @@ export function evaluateSla(
       queued: queueOn && queueable(openNow.no) && queue.some(([x, y]) => x <= now && now <= y),
       excluded: openNow.paused + pausedNow + queued,
       scheduled: openNow.sched ? iso(openNow.start) : null,
+      unscheduled: !!openNow.unscheduled,
       role: roleOf(openNow.no),
       mine: mineRoles.has(roleOf(openNow.no)),
       by: ''
@@ -716,6 +727,7 @@ export function evaluateSla(
   if (active) {
     if (active.limit === null) state = 'none'
     else if (active.scheduled && now < Date.parse(active.scheduled)) state = 'scheduled'
+    else if (active.unscheduled) state = 'unscheduled'
     else if (active.over) state = 'over'
     else if (active.queued) state = 'queued'
     else if (active.paused) state = 'paused'
@@ -756,6 +768,8 @@ export function slaBadge(r: SlaResult, s?: SlaSettings): { text: string; cls: st
       title: `${title} · hitungan dimulai saat jadwal deploy`
     }
   }
+  if (r.state === 'unscheduled')
+    return { text: 'Belum dijadwalkan deploy', cls: 'badge-version', title: `${title} · isi Tanggal Deploy dan Jam Deploy; hitungan dimulai saat jadwal deploy` }
   // Tahapan berjalan milik tim lain: ditampilkan netral dengan nama perannya.
   if (a && !a.mine && a.limit !== null && r.state !== 'none') {
     const left = r.remaining ?? 0

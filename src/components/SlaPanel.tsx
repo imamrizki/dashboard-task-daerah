@@ -10,6 +10,7 @@ const fmtClock = (iso: string) => new Intl.DateTimeFormat('id-ID', { hour: '2-di
 function stageStatus(x: SlaStage, now: number): { text: string; cls: string } | null {
   if (x.over) return x.mine ? { text: 'Lewat', cls: 'badge-bad' } : { text: 'Lewat · tim lain', cls: 'badge-warn' }
   if (x.skipped) return { text: 'Dilewati', cls: 'badge-colo' }
+  if (x.unscheduled) return { text: x.end === null ? 'Belum dijadwalkan' : 'Tanpa jadwal', cls: 'badge-colo' }
   if (x.end === null) {
     if (x.scheduled && Date.parse(x.scheduled) > now) return { text: 'Terjadwal', cls: 'badge-colo' }
     if (x.queued) return { text: 'Antre', cls: 'badge-colo' }
@@ -160,7 +161,11 @@ export function SlaPanel({ detail }: { detail: RmIssueDetail }) {
                         <span style={{ width: `${pct}%` }} />
                       </div>
                     )}
-                    {x.excluded >= 1 && <div className="muted small">{fmtMinutes(x.excluded, s)} tidak dihitung (jeda/antre/belum di tangan saya)</div>}
+                    {x.unscheduled ? (
+                      <div className="muted small">tidak dihitung: Tanggal/Jam Deploy belum diisi</div>
+                    ) : (
+                      x.excluded >= 1 && <div className="muted small">{fmtMinutes(x.excluded, s)} tidak dihitung (jeda/antre/belum di tangan saya)</div>
+                    )}
                   </td>
                   <td className="nowrap">{st && <span className={`badge ${st.cls}`}>{st.text}</span>}</td>
                 </tr>
@@ -213,6 +218,7 @@ export function SlaPanel({ detail }: { detail: RmIssueDetail }) {
               estimasinya), atau ada task menunggu yang lebih didahulukan.
             </li>
           )}
+          <li>Test-Passed → Deployed dihitung sejak Tanggal/Jam Deploy (jam "Bebas" = sampai akhir jam kerja hari itu); selama jadwal deploy belum diisi tahapan ini tidak dihitung.</li>
           <li>"oleh" = pengguna yang memindahkan status penutup tahapan.</li>
           <li>Assigned → In Progress dihitung sejak task di-assign ke saya; menit saat task masih di orang lain/grup tidak dibebankan ke saya. Laporan per daerah tetap mengikuti pedoman (sejak assign pertama).</li>
           <li>Peran saya diatur di Pengaturan → Task → Aturan SLA.</li>

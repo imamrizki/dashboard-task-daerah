@@ -190,8 +190,14 @@ describe('evaluateSla', () => {
     expect(bebas.state).toBe('ok')
     // Tanggal deploy besok: menunggu sampai jam kerja dimulai.
     expect(evaluateSla({ ...base, deployDate: '2026-11-25', deployTime: '' }, log, S, at(24, 15))).toMatchObject({ state: 'scheduled' })
-    // Tanpa jadwal: seperti pedoman, 30 menit sejak Test-Passed.
-    expect(evaluateSla(base, log, S, at(24, 13, 30))).toMatchObject({ state: 'over' })
+    // Tanpa jadwal (Tanggal Deploy kosong): belum dihitung sampai jadwal deploy diisi.
+    const none = evaluateSla(base, log, S, at(25, 13, 30))!
+    expect(none.state).toBe('unscheduled')
+    expect(none.active).toMatchObject({ no: 6, minutes: 0, unscheduled: true, over: false })
+    expect(slaBadge(none, S).text).toBe('Belum dijadwalkan deploy')
+    // Deployed tanpa jadwal: tahap 6 tidak dibebankan.
+    const doneNone = evaluateSla({ ...base, status: { id: 13, name: 'Deployed' } }, [...log, st(25, 10, 0, 'Test-Passed', 'Deployed', 'Imam')], S, at(25, 11))!
+    expect(doneNone.stages.find((x) => x.no === 6)).toMatchObject({ minutes: 0, over: false, unscheduled: true })
   })
 
   it('Bug Fix lewat 120 menit', () => {
@@ -259,7 +265,7 @@ describe('evaluateSla', () => {
   })
 
   it('pelanggaran dipisah per penanggung jawab: tahap tester/deploy tidak dihitung untuk developer', () => {
-    const i = issue({ tracker: 'Enhancement', estimatedHours: 4, status: { id: 11, name: 'Test-Passed' }, assignedTo: { id: 5, name: 'x' } })
+    const i = issue({ tracker: 'Enhancement', estimatedHours: 4, status: { id: 11, name: 'Test-Passed' }, assignedTo: { id: 5, name: 'x' }, deployDate: '2026-11-23', deployTime: '15:00' })
     const log = [
       st(23, 9, 0, 'New', 'In Progress'),
       st(23, 10, 0, 'In Progress', 'Ready to test'),
