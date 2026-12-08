@@ -1,7 +1,7 @@
 // Satu panel file manager dua panel (seperti WinSCP): kiri = folder lokal, kanan = server.
 // Panel ini hanya menampilkan dan memilih; semua aksi (buka, transfer, hapus, ...) ditangani FileManager.
 import { ArrowDown, ArrowUp, CornerLeftUp, File, Folder, Home, Link2, RefreshCw } from 'lucide-react'
-import { useMemo, useState, type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { fmtSize } from '../lib/paths'
 
 export type Side = 'local' | 'remote'
@@ -39,6 +39,10 @@ const typeOf = (e: PaneEntry) => {
 // MIME untuk seret antarpanel.
 export const DRAG_MIME = 'application/x-dashboard-fm'
 
+// Panel asal seretan yang sedang berjalan (null = tidak ada / dari luar aplikasi). Saat dragover data seret tidak bisa dibaca,
+// jadi panel asal tidak boleh menyala sebagai tujuan.
+let dragSide: Side | null = null
+
 export interface PaneProps {
   side: Side
   title: ReactNode
@@ -69,6 +73,31 @@ export function FilePane(p: PaneProps) {
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false })
   const [anchor, setAnchor] = useState<string | null>(null)
   const [dropping, setDropping] = useState(false)
+  // dragenter/dragleave juga terpicu di setiap elemen anak; hitung kedalamannya agar penanda tidak berkedip atau tertinggal.
+  const depth = useRef(0)
+  const resetDrop = () => {
+    depth.current = 0
+    setDropping(false)
+  }
+
+  // Seret dibatalkan (Esc, dilepas di luar panel, atau keluar jendela): pastikan penanda hilang.
+  useEffect(() => {
+    const end = () => {
+      dragSide = null
+      resetDrop()
+    }
+    const leaveWindow = (e: globalThis.DragEvent) => {
+      if (e.relatedTarget === null) resetDrop()
+    }
+    window.addEventListener('dragend', end)
+    window.addEventListener('drop', end)
+    document.addEventListener('dragleave', leaveWindow)
+    return () => {
+      window.removeEventListener('dragend', end)
+      window.removeEventListener('drop', end)
+      document.removeEventListener('dragleave', leaveWindow)
+    }
+  }, [])
 
   const rows = useMemo(() => {
     const val = (e: PaneEntry): string | number => {
@@ -131,17 +160,20 @@ export function FilePane(p: PaneProps) {
     if (!p.sel.has(name)) p.onSel(new Set([name]))
     e.dataTransfer.setData(DRAG_MIME, JSON.stringify({ side: p.side, names }))
     e.dataTransfer.effectAllowed = 'copy'
+    dragSide = p.side
   }
 
   const accepts = (e: DragEvent) => {
     const t = e.dataTransfer.types
-    // Dari panel lain, atau berkas dari Explorer (hanya ke panel server).
-    return t.includes(DRAG_MIME) || (t.includes('Files') && !!p.onDropFiles)
+    // Dari panel seberang, atau berkas dari Explorer (hanya ke panel server).
+    if (t.includes(DRAG_MIME)) return dragSide !== p.side
+    return t.includes('Files') && dragSide === null && !!p.onDropFiles
   }
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault()
-    setDropping(false)
+    resetDrop()
+    dragSide = null
     const raw = e.dataTransfer.getData(DRAG_MIME)
     if (raw) {
       try {
@@ -170,15 +202,34 @@ export function FilePane(p: PaneProps) {
     <section
       className={`fm2-pane ${p.active ? 'active' : ''} ${dropping ? 'dropping' : ''}`}
       onMouseDown={p.onFocus}
-      onDragOver={(e) => {
+      onDragEnter={(e) => {
         if (!accepts(e)) return
-        e.preventDefault()
-        e.dataTransfer.dropEffect = 'copy'
+        depth.current++
         setDropping(true)
       }}
-      onDragLeave={(e) => e.currentTarget === e.target && setDropping(false)}
+      onDragOver={(e) => {
+        if (!accepts(e)) {
+          e.dataTransfer.dropEffect = 'none'
+          return
+        }
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+      }}
+      onDragLeave={() => {
+        if (depth.current === 0) return
+        depth.current--
+        if (depth.current === 0) setDropping(false)
+      }}
       onDrop={onDrop}
     >
+      {dropping && (
+        <div className="fm2-drop" aria-hidden="true">
+          <span>
+            {remote ? 'Lepas untuk mengunggah ke' : 'Lepas untuk mengunduh ke'}
+            <b className="mono">{p.path}</b>
+          </span>
+        </div>
+      )}
       <div className="fm2-title">
         {p.title}
         <span className="fm2-count muted">{p.entries.length} item</span>
@@ -226,6 +277,9 @@ export function FilePane(p: PaneProps) {
                 onDoubleClick={() => p.onOpen(en)}
                 draggable
                 onDragStart={(e) => onDragStart(e, en.name)}
+                onDragEnd={() => {
+                  dragSide = null
+                }}
               >
                 <td className="fm2-name">
                   <span className="fm2-cell" title={en.name}>

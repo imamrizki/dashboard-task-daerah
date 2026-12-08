@@ -1,9 +1,7 @@
 // File manager dua panel seperti WinSCP: kiri folder lokal, kanan folder server.
-// Transfer: tombol Unggah/Unduh, F5, atau seret baris dari satu panel ke panel lain (juga seret berkas dari Explorer ke panel server).
+// Transfer hanya lewat seret baris dari satu panel ke panel lain (juga seret berkas dari Explorer ke panel server).
 // Transfer berjalan di belakang; progresnya tampil di antrean di bawah, dan panel tujuan dimuat ulang saat selesai.
 import {
-  ArrowLeft,
-  ArrowRight,
   ExternalLink,
   FilePlus,
   FolderOpen,
@@ -269,8 +267,6 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
     await loadLocal(to, true, true)
   }
 
-  const transfer = () => (active === 'local' ? void uploadNames([...lsel]) : void downloadNames([...sel]))
-
   // ---- aksi server ----
   const openRemote = (en: PaneEntry) => {
     if (en.dir) void load(sid, joinPath(dir, en.name))
@@ -367,7 +363,7 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
     await reload()
   }
 
-  // Pintasan ala WinSCP: Enter buka, Backspace naik, F5 transfer, F2 ganti nama, F7 folder baru, Delete/F8 hapus, Ctrl+A pilih semua,
+  // Pintasan ala WinSCP: Enter buka, Backspace naik, F2 ganti nama, F7 folder baru, Delete/F8 hapus, Ctrl+A pilih semua,
   // Ctrl+R muat ulang, Tab pindah panel.
   const onKey = (side: Side) => (e: KeyboardEvent) => {
     const local = side === 'local'
@@ -392,9 +388,6 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
       stop()
       if (local) void (lparent && loadLocal(lparent))
       else if (dir !== '/') void load(sid, parentPath(dir))
-    } else if (k === 'F5') {
-      stop()
-      transfer()
     } else if (k === 'F2') {
       stop()
       void rename()
@@ -482,13 +475,6 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
         {phase === 'ready' && (
           <>
             <div className="actions fm-tools">
-              <button onClick={() => void uploadNames([...lsel])} disabled={lsel.size === 0} title="Unggah pilihan panel lokal ke folder server (F5 di panel lokal)">
-                Unggah <ArrowRight />
-              </button>
-              <button onClick={() => void downloadNames([...sel])} disabled={sel.size === 0} title="Unduh pilihan panel server ke folder lokal (F5 di panel server)">
-                <ArrowLeft /> Unduh
-              </button>
-              <span className="fm-sep" />
               <span className="fm-active muted small">
                 {isLocal ? <Monitor /> : <Server />} {isLocal ? 'Lokal' : 'Server'}:
               </span>
@@ -525,6 +511,8 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
               <button onClick={() => void remove()} disabled={actSel.length === 0} title={isLocal ? 'Pindahkan ke Recycle Bin (Delete)' : 'Hapus dari server (Delete)'}>
                 <Trash2 /> Hapus
               </button>
+              <span className="spacer" />
+              <span className="muted small">Seret berkas/folder ke panel seberang untuk unggah atau unduh</span>
             </div>
 
             {notice && (

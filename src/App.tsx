@@ -140,8 +140,8 @@ export function App() {
           </div>
         ) : (
           <>
-            <KpiGrid kpis={kpis} />
             <Toolbar items={items} filtered={filtered} />
+            <KpiGrid kpis={kpis} />
             {filtered.length === 0 ? (
               <div className="empty">
                 <h3>Tidak ada data ditemukan</h3>

@@ -4,6 +4,15 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.16 · 2026-12-08
+
+- **Filter menu Server** dirapikan seperti menu Tugas: berada di atas kartu ringkasan dan menempel di bawah header saat
+  halaman digulir. Pil produk kini satu baris yang bisa digeser (roda mouse), jumlah hasil di ujung kanan.
+- **File manager:** tombol Unggah/Unduh dan F5 dihapus; transfer cukup dengan seret berkas/folder ke panel seberang (petunjuk
+  di toolbar).
+- Penanda seret-lepas diperbaiki: bingkai putus-putus tidak lagi tertinggal saat seret dibatalkan, panel asal tidak ikut
+  menyala, dan panel tujuan menampilkan label "Lepas untuk mengunggah/mengunduh ke …".
+
 ## 2.1.15 · 2026-12-08
 
 - **File manager dua panel seperti WinSCP:** kiri folder lokal, kanan folder server, dengan antrean transfer di bawah.
