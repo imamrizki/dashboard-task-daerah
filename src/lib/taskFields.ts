@@ -1,5 +1,5 @@
 // Custom field yang ditampilkan/diedit di jendela task, berurutan seperti di Redmine.
-// Field lain (Poin Support/Analyst/QA, Role, Mitra Fee Based, dst.) sengaja disembunyikan; semuanya tetap bisa dibuka lewat "Buka di Redmine".
+// Field lain (Poin Support/Analyst/QA, Role, Mitra Fee Based, dst.) sengaja disembunyikan; semuanya tetap bisa dibuka lewat "Buka Redmine".
 const KEY_FIELDS = [
   'requestor',
   'request date',

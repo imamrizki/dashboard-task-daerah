@@ -4,6 +4,13 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.14 · 2026-12-08
+
+- **Related issues dan Subtasks** di detail task kini tampil sebagai kartu: tracker, nomor (dengan salin tautan), dan status
+  di baris atas; judul maksimal 2 baris; relasi, daerah, dan due date di bawah. Garis kiri berwarna sesuai tracker, task
+  Closed tampil pudar.
+- Tombol "Buka di Redmine" menjadi **Buka Redmine**.
+
 ## 2.1.13 · 2026-12-08
 
 - **Label tautan task:** URL task Redmine di deskripsi, riwayat, dan catatan kini tampil sesuai tracker-nya, mis.

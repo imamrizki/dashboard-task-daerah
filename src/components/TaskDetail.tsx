@@ -30,19 +30,24 @@ function RelatedList({ title, items, onOpen }: { title: string; items: RmRelated
       <ul className="rm-related">
         {items.map((r) => (
           <li key={`${r.relation}-${r.id}`}>
-            <button type="button" className="rm-rel-item" onClick={() => onOpen(r.id)} title={`Buka #${r.id}${r.subject ? `: ${r.subject}` : ''}`}>
+            <button
+              type="button"
+              className={`rm-rel-card ${r.closed ? 'is-closed' : ''} ${r.tracker ? `rm-rel-${trackerClass(r.tracker).replace('badge-', '')}` : ''}`}
+              onClick={() => onOpen(r.id)}
+              title={`Buka #${r.id}${r.subject ? `: ${r.subject}` : ''}`}
+            >
               <span className="rm-rel-top">
                 {r.tracker && <span className={`badge ${trackerClass(r.tracker)}`}>{r.tracker}</span>}
                 <TaskNo id={r.id} className={`mono rm-rel-id ${r.closed ? 'rm-closed' : ''}`} />
-                <span className={`rm-rel-subject ${r.closed ? 'muted' : ''}`}>{r.subject || '-'}</span>
+                {r.status && <span className={`badge rm-rel-status ${r.closed ? 'badge-colo' : 'badge-version'}`}>{r.status}</span>}
               </span>
+              <span className="rm-rel-subject">{r.subject || '-'}</span>
               <span className="rm-rel-sub muted small">
                 {r.relation && <span>{r.relation}</span>}
                 {r.projectName && <span>{r.projectName}</span>}
                 {r.dueDate && <span>Due {fmtDay(r.dueDate)}</span>}
               </span>
             </button>
-            {r.status && <span className={`badge ${r.closed ? 'badge-colo' : 'badge-version'}`}>{r.status}</span>}
           </li>
         ))}
       </ul>
@@ -214,7 +219,7 @@ export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolea
                 </button>
               )}
               <button onClick={() => void useStore.getState().openLink(issueUrl(baseUrl, id))}>
-                <ExternalLink /> Buka di Redmine
+                <ExternalLink /> Buka Redmine
               </button>
               <button onClick={() => closeTask(null)}>Tutup</button>
             </div>

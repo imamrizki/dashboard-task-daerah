@@ -1934,41 +1934,51 @@ button {
   list-style: none;
   margin: 0;
   padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 8px;
 }
 
-.rm-related li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 0;
-  border-top: 1px solid var(--border);
-}
-
-.rm-related li:first-child {
-  border-top: none;
-}
-
-.rm-rel-item {
-  flex: 1;
-  min-width: 0;
+.rm-rel-card {
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
-  gap: 2px;
-  padding: 6px 8px;
-  margin: 0 -8px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent-blue);
+  border-radius: 8px;
+  background: var(--panel);
   text-align: left;
+  font: inherit;
+  color: inherit;
 }
 
-.rm-rel-item:hover:not(:disabled) {
+.rm-rel-card.rm-rel-bad {
+  border-left-color: var(--err-text);
+}
+
+.rm-rel-card.rm-rel-warn {
+  border-left-color: var(--accent-amber);
+}
+
+.rm-rel-card.rm-rel-ok {
+  border-left-color: var(--accent-green);
+}
+
+.rm-rel-card:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent-blue) 45%, var(--border));
   background: var(--panel-2);
 }
 
-.rm-rel-item:hover .rm-rel-subject {
+.rm-rel-card.is-closed {
+  opacity: 0.75;
+}
+
+.rm-rel-card:hover .rm-rel-subject {
   color: var(--accent-blue);
 }
 
@@ -1983,17 +1993,23 @@ button {
   flex: none;
 }
 
+.rm-rel-status {
+  margin-left: auto;
+}
+
 .rm-rel-id {
   flex: none;
   color: var(--accent-blue);
 }
 
 .rm-rel-subject {
-  flex: 1;
-  min-width: 0;
+  font-weight: 500;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .rm-rel-sub {
@@ -3682,7 +3698,7 @@ svg.lucide.big-ok {
 .copy-link:focus-visible,
 tr:hover .copy-link,
 .action-item:hover .copy-link,
-.rm-rel-item:hover .copy-link {
+.rm-rel-card:hover .copy-link {
   opacity: 1;
 }
 
