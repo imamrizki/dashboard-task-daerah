@@ -1,13 +1,10 @@
 import { app, BrowserWindow, Menu, session } from 'electron'
-import { join } from 'node:path'
 import { registerIpc } from '../ipc'
-import { isSafeExternal, openExternal } from '../services/external'
 import * as Redmine from '../services/redmineService'
 import { manager } from '../services/sftpService'
 import * as Updater from '../services/updater'
 import { syncTray } from './tray'
-
-const DEV_URL = process.env['ELECTRON_RENDERER_URL']
+import { baseWindowOptions, guardNavigation, loadRenderer } from './windows'
 
 let mainWindow: BrowserWindow | null = null
 // true saat pengguna benar-benar keluar (menu tray/Alt+F4 di luar mode tray); jendela tidak lagi disembunyikan.
@@ -41,28 +38,14 @@ function applyRedmineSettings(settings = Redmine.loadSettings()): void {
   }
 }
 
-function isAppUrl(url: string): boolean {
-  return DEV_URL ? url.startsWith(DEV_URL) : url.startsWith('file://')
-}
-
 function createWindow(): void {
   const win = new BrowserWindow({
+    ...baseWindowOptions(),
     width: 1280,
     height: 820,
     minWidth: 900,
     minHeight: 600,
-    show: false,
-    title: 'Dashboard Akses Daerah',
-    backgroundColor: '#0f172a',
-    // Aplikasi terpaket memakai ikon yang tertanam di .exe; ikon berkas hanya untuk mode pengembangan.
-    ...(app.isPackaged ? {} : { icon: join(app.getAppPath(), 'resources/icon.ico') }),
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true
-    }
+    title: 'Dashboard Akses Daerah'
   })
   mainWindow = win
   win.on('closed', () => {
@@ -79,20 +62,8 @@ function createWindow(): void {
     }
   })
 
-  // Halaman lain tidak boleh dibuka di dalam jendela ini; tautan web dibuka di browser sistem.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isSafeExternal(url)) void openExternal(url)
-    return { action: 'deny' }
-  })
-  win.webContents.on('will-navigate', (e, url) => {
-    if (!isAppUrl(url)) {
-      e.preventDefault()
-      if (isSafeExternal(url)) void openExternal(url)
-    }
-  })
-
-  if (DEV_URL) void win.loadURL(DEV_URL)
-  else void win.loadFile(join(__dirname, '../renderer/index.html'))
+  guardNavigation(win)
+  loadRenderer(win)
 }
 
 // Identitas aplikasi di Windows (pengelompokan taskbar, shortcut); harus sama dengan appId di electron-builder.yml.

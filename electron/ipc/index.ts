@@ -15,6 +15,7 @@ import * as T from '../services/terminalService'
 import * as V from '../services/vaultService'
 import { AppError } from '../services/errors'
 import { openExternal } from '../services/external'
+import { openFmWindow, validateFmTarget } from '../main/windows'
 import { getView, saveSettings } from '../services/settings'
 import { loadDataset, runSync, testConnection } from '../services/sync'
 
@@ -89,7 +90,14 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void, befo
 
   // ---- SFTP (memakai vault, jadi dihitung sebagai aktivitas; polling events tidak) ----
   const win = (e: IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender)
-  handle('sftp:connect', (_e, req: SftpConnectReq) => (V.touch(), SF.connect(req)))
+  handle('fm:open', (_e, target: unknown) => (openFmWindow(validateFmTarget(target)), true as const))
+  // Sesi SFTP ikut ditutup bila jendelanya ditutup (renderer tidak sempat memutus sendiri).
+  handle('sftp:connect', async (e, req: SftpConnectReq) => {
+    V.touch()
+    const s = await SF.connect(req)
+    e.sender.once('destroyed', () => SF.manager.disconnect(s.sid))
+    return s
+  })
   handle('sftp:disconnect', (_e, sid: string) => (SF.manager.disconnect(String(sid)), true as const))
   handle('sftp:list', (_e, sid: string, path: string) => (V.touch(), SF.manager.list(sid, path)))
   handle('sftp:mkdir', async (_e, sid: string, path: string) => (V.touch(), await SF.manager.mkdir(sid, path), true as const))

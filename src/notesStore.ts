@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { sortNotes, type Note } from '../shared/notes'
 import type { TxTab } from './components/TextileEditor'
+import { useStore } from './store'
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -19,7 +20,9 @@ interface NotesStore {
   select: (id: string | null) => void
   setQuery: (q: string) => void
   create: () => void
-  edit: (id: string, patch: Partial<Pick<Note, 'title' | 'body' | 'pinned' | 'archived'>>) => void
+  edit: (id: string, patch: Partial<Pick<Note, 'title' | 'body' | 'pinned' | 'archived' | 'locked'>>) => void
+  // Vault terkunci: isi catatan terkunci dibuang dari memori UI.
+  seal: () => void
   // Daftar yang ditampilkan: catatan aktif atau arsip.
   view: 'active' | 'archived'
   setView: (v: 'active' | 'archived') => void
@@ -130,7 +133,7 @@ export const useNotes = create<NotesStore>((set, get) => {
     create() {
       dropIfEmptyFresh(get().selectedId)
       const now = new Date().toISOString()
-      const note: Note = { id: crypto.randomUUID(), title: '', body: '', pinned: false, archived: false, createdAt: now, updatedAt: now }
+      const note: Note = { id: crypto.randomUUID(), title: '', body: '', pinned: false, archived: false, locked: false, createdAt: now, updatedAt: now }
       fresh.add(note.id)
       set((s) => ({ notes: [note, ...s.notes], selectedId: note.id, query: '', view: 'active' }))
     },
@@ -148,6 +151,15 @@ export const useNotes = create<NotesStore>((set, get) => {
         id,
         setTimeout(() => void persist(id), SAVE_DELAY)
       )
+    },
+
+    seal() {
+      for (const n of get().notes) {
+        if (!n.locked) continue
+        clearTimeout(timers.get(n.id))
+        timers.delete(n.id)
+      }
+      set((s) => ({ notes: s.notes.map((n) => (n.locked ? { ...n, body: '', sealed: true } : n)) }))
     },
 
     async remove(id) {
@@ -173,6 +185,15 @@ export const useNotes = create<NotesStore>((set, get) => {
       await Promise.all(ids.map((id) => persist(id)))
     }
   }
+})
+
+// Vault dibuka: muat ulang agar isi catatan terkunci tersedia. Vault terkunci: sembunyikan lagi isinya.
+useStore.subscribe((s, prev) => {
+  const now = s.vault?.unlocked ?? false
+  const was = prev.vault?.unlocked ?? false
+  if (now === was || !useNotes.getState().loaded) return
+  if (now) void useNotes.getState().flush().then(() => useNotes.getState().load())
+  else useNotes.getState().seal()
 })
 
 // Simpan perubahan yang masih tertunda saat jendela ditutup/dimuat ulang.

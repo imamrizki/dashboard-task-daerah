@@ -3,7 +3,6 @@ import { useEffect, useMemo } from 'react'
 import type { ServerItem } from '../shared/types'
 import { isReadyEntry } from './lib/hosts'
 import { CardsView } from './components/CardsView'
-import { FileManager } from './components/FileManager'
 import { PromptDialog } from './components/PromptDialog'
 import { TerminalDialog } from './components/TerminalDialog'
 import { UnlockDialog } from './components/UnlockDialog'
@@ -40,7 +39,7 @@ const PAGES = {
 const fmtDate = (iso: string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 
 export function App() {
-  const { ready, settings, dataset, syncing, syncError, filters, view, vault, entries, unlockOpen, fm } = useStore()
+  const { ready, settings, dataset, syncing, syncError, filters, view, vault, entries, unlockOpen } = useStore()
   const { init, sync, resetFilters, exportCsv, refreshVault } = useStore.getState()
 
   const rm = useRm()
@@ -165,8 +164,6 @@ export function App() {
       ))}
       {/* Sesudah TaskDetail agar Pengaturan/Vault dari sidebar tampil di atas modal task. */}
       <SettingsModal />
-      {/* File manager milik menu Server: diparkir (tetap tersambung, folder tidak hilang) saat pindah menu. */}
-      {fm && <FileManager target={fm} hidden={rm.mode !== 'servers'} />}
       <TerminalDialog />
       {unlockOpen && <UnlockDialog />}
       <PromptDialog />

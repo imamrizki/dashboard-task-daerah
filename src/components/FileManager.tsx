@@ -18,7 +18,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { ErrorCode, LocalEntry, SftpEntry, SftpSession, TransferSummary } from '../../shared/types'
 import { baseName, joinPath, parentPath } from '../lib/paths'
-import { useStore, type FmTarget } from '../store'
+import type { FmTarget } from '../../shared/types'
+import { useStore } from '../store'
 import { FilePane, type PaneEntry, type Side } from './FilePane'
 import { TransferQueue } from './TransferQueue'
 
@@ -53,8 +54,8 @@ const joinLocal = (dir: string, name: string) => (/[\\/]$/.test(dir) ? dir : `${
 
 const listOf = (names: string[]) => `${names.slice(0, 10).join('\n')}${names.length > 10 ? `\n… dan ${names.length - 10} lainnya` : ''}`
 
-export function FileManager({ target, hidden = false }: { target: FmTarget; hidden?: boolean }) {
-  const closeFm = useStore((s) => s.closeFm)
+// Dirender sebagai isi jendela file manager tersendiri (lihat FmWindow); Tutup = tutup jendelanya.
+export function FileManager({ target }: { target: FmTarget }) {
   const showToast = useStore((s) => s.showToast)
   const askText = useStore((s) => s.askText)
 
@@ -419,7 +420,7 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
 
   // ---- tampilan ----
   return (
-    <div className={`overlay task-overlay ${hidden ? 'parked' : ''}`} role="dialog" aria-modal="true" aria-label="File manager" aria-hidden={hidden || undefined}>
+    <div className="fm-window">
       <div className="modal fm fm2">
         <div className="actions">
           <h2 className="with-icon">
@@ -427,7 +428,7 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
           </h2>
           {session && <span className="muted small">login sebagai {session.label.split('@')[0]}</span>}
           <span className="spacer" />
-          <button onClick={closeFm}>Tutup</button>
+          <button onClick={() => window.close()}>Tutup</button>
         </div>
 
         {phase === 'connecting' && <div className="empty">Menyambung ke {target.hostId}…</div>}

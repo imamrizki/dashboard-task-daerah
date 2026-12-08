@@ -1,6 +1,7 @@
 import type { PointReport, PointRequest } from './pointReport'
 import type {
   Dataset,
+  FmTarget,
   HostProbe,
   RedmineSettingsInput,
   RedmineSettingsView,
@@ -124,6 +125,10 @@ export interface Api {
     list(): Promise<Result<Note[]>>
     save(note: Note): Promise<Result<Note>>
     remove(id: string): Promise<Result<true>>
+  }
+  fm: {
+    // Membuka file manager server di jendela baru (bisa beberapa sekaligus).
+    open(target: FmTarget): Promise<Result<true>>
   }
   terminal: {
     // Membuka Windows Terminal dengan ssh; login otomatis bila ada password/passphrase. Butuh vault terbuka.

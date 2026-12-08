@@ -7,6 +7,7 @@ const n = (id: string, p: Partial<Note> = {}): Note => ({
   body: '',
   pinned: false,
   archived: false,
+  locked: false,
   createdAt: '2026-11-30T01:00:00.000Z',
   updatedAt: '2026-11-30T01:00:00.000Z',
   ...p
@@ -23,6 +24,7 @@ describe('catatan', () => {
       body: '',
       pinned: false,
       archived: false,
+      locked: false,
       createdAt: '2026-11-30T00:00:00.000Z',
       updatedAt: '2026-11-30T00:00:00.000Z'
     })

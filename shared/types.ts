@@ -198,6 +198,16 @@ export interface SftpListing {
   entries: SftpEntry[]
 }
 
+// Server yang dibuka di jendela file manager tersendiri.
+export interface FmTarget {
+  hostId: string
+  host: string
+  port: number
+  label: string
+  // Shift+klik: langsung minta kredensial manual.
+  forceCreds: boolean
+}
+
 export interface SftpConnectReq {
   // Kunci vault; harus sama dengan `${host}:${port}`.
   hostId: string

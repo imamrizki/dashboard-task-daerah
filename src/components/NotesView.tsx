@@ -1,9 +1,10 @@
 // Menu Catatan: catatan pribadi bebas (tersimpan terenkripsi di komputer ini), dengan pencarian dan sematan.
-import { Archive, ArchiveRestore, NotebookPen, Pin, PinOff, Plus, Search, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Lock, LockOpen, NotebookPen, Pin, PinOff, Plus, Search, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { MAX_BODY, MAX_TITLE, matchNote, noteSnippet, noteTitle, sortNotes } from '../../shared/notes'
 import { useNotes } from '../notesStore'
 import { useRm } from '../rmStore'
+import { useStore } from '../store'
 import { CopyMenu } from './CopyMenu'
 import { TextileEditor } from './TextileEditor'
 
@@ -38,10 +39,11 @@ export function NotesView() {
   const activeCount = notes.length - archivedCount
   const current = notes.find((n) => n.id === selectedId) ?? null
 
-  // Ctrl+N catatan baru, Ctrl+F cari, Ctrl+S simpan sekarang (bila tidak ada modal task di atasnya).
+  // Ctrl+N catatan baru, Ctrl+F cari catatan (di editor: cari teks), Ctrl+S simpan sekarang (bila tidak ada modal task di atasnya).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || useRm.getState().detailId !== null) return
+      // defaultPrevented: sudah ditangani editor (mis. Ctrl+F di editor = cari teks di catatan).
+      if (!(e.ctrlKey || e.metaKey) || e.defaultPrevented || useRm.getState().detailId !== null) return
       const k = e.key.toLowerCase()
       if (k === 'n') {
         e.preventDefault()
@@ -59,6 +61,18 @@ export function NotesView() {
     return () => window.removeEventListener('keydown', onKey)
   }, [create, flush])
 
+  // Minta master password vault lalu jalankan aksi (isi catatan terkunci dimuat ulang otomatis setelah vault terbuka).
+  const withVault = (then?: () => void) => {
+    if (useStore.getState().vault?.unlocked) then?.()
+    else useStore.setState({ unlockOpen: true, afterUnlock: then ?? null })
+  }
+
+  const toggleLock = () => {
+    if (!current) return
+    const { id, locked } = current
+    withVault(() => edit(id, { locked: !locked }))
+  }
+
   const newNote = () => {
     create()
     requestAnimationFrame(() => titleRef.current?.focus())
@@ -75,6 +89,7 @@ export function NotesView() {
 
   const del = async () => {
     if (!current) return
+    if (current.sealed) return withVault()
     const empty = !current.title.trim() && !current.body.trim()
     if (!empty && !window.confirm(`Hapus catatan "${noteTitle(current)}"?\n\nTindakan ini tidak bisa dibatalkan.`)) return
     const i = visible.findIndex((n) => n.id === current.id)
@@ -137,10 +152,11 @@ export function NotesView() {
                 >
                   <span className="notes-item-top">
                     {n.pinned && <Pin className="notes-pin" aria-label="Disematkan" />}
+                    {n.locked && <Lock className="notes-lock" aria-label="Dikunci" />}
                     <b className={n.title.trim() || n.body.trim() ? '' : 'muted'}>{noteTitle(n)}</b>
                     <span className="muted small notes-when">{fmtWhen(n.updatedAt)}</span>
                   </span>
-                  <span className="muted small notes-snippet">{noteSnippet(n) || ' '}</span>
+                  <span className="muted small notes-snippet">{n.sealed ? 'Terkunci · butuh master password vault' : noteSnippet(n) || ' '}</span>
                 </button>
               </li>
             ))}
@@ -171,6 +187,7 @@ export function NotesView() {
                 value={current.title}
                 maxLength={MAX_TITLE}
                 onChange={(e) => edit(current.id, { title: e.target.value })}
+                readOnly={current.sealed}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault()
@@ -181,7 +198,16 @@ export function NotesView() {
                 placeholder="Judul"
                 aria-label="Judul catatan"
               />
-              <CopyMenu title={current.title} body={current.body} />
+              {!current.sealed && <CopyMenu title={current.title} body={current.body} />}
+              <button
+                className={`icon-btn ${current.locked ? 'on' : ''}`}
+                onClick={toggleLock}
+                title={current.locked ? 'Buka kunci (isi bisa dilihat tanpa master password)' : 'Kunci catatan (isi hanya bisa dibuka dengan master password vault)'}
+                aria-label={current.locked ? 'Buka kunci catatan' : 'Kunci catatan'}
+                aria-pressed={current.locked}
+              >
+                {current.locked ? <Lock /> : <LockOpen />}
+              </button>
               <button
                 className="icon-btn"
                 onClick={() => edit(current.id, { pinned: !current.pinned })}
@@ -211,6 +237,16 @@ export function NotesView() {
                 </button>
               </div>
             )}
+            {current.sealed ? (
+              <div className="empty notes-sealed">
+                <Lock className="notes-empty-icon" />
+                <h3>Catatan terkunci</h3>
+                <p className="muted">Masukkan master password vault untuk membuka isi catatan ini.</p>
+                <button className="primary" onClick={() => withVault()}>
+                  <LockOpen /> Buka catatan
+                </button>
+              </div>
+            ) : (
             <TextileEditor
               id="notes-body"
               fill
@@ -223,7 +259,9 @@ export function NotesView() {
               onIssue={openTask}
               placeholder="Tulis catatan… (format Textile: *tebal*, _miring_, h2. Judul, * daftar, @kode@)"
               ariaLabel="Isi catatan"
+              findable
             />
+            )}
             <div className="notes-status muted small">
               <span>
                 Dibuat {fmtFull(current.createdAt)} · diubah {fmtFull(current.updatedAt)}

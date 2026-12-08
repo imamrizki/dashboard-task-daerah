@@ -1706,6 +1706,21 @@ button {
   color: #fff;
 }
 
+/* Tombol Tutup: teks putih mewarisi .lightbox-bar, jadi latarnya dibuat gelap transparan agar terbaca. */
+.lightbox-bar button {
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lightbox-bar button:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
 /* ---- modal Pengaturan terpadu (Server / Task / Vault SSH) ---- */
 .modal.settings {
   width: min(1040px, 100%);
@@ -3000,6 +3015,85 @@ svg.lucide.big-ok {
   overflow: auto;
 }
 
+/* Cari teks di editor: bilah di bawah toolbar, sorotan di belakang textarea (lapisan .tx-hl) dan di pratinjau (CSS Highlight API). */
+.tx-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2, var(--panel));
+}
+
+.tx-find > svg.lucide {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  flex: none;
+}
+
+.tx-find input {
+  flex: 0 1 280px;
+  min-width: 120px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+.tx-find-n {
+  min-width: 64px;
+}
+
+.tx-find-n.none {
+  color: var(--accent-red, #dc2626);
+}
+
+.tx-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  background: var(--panel);
+}
+
+.tx-editor .tx-area textarea {
+  position: relative;
+  background: transparent;
+}
+
+.tx-hl {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  overflow: hidden;
+  padding: 8px 10px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: transparent;
+  pointer-events: none;
+}
+
+.tx-hl mark {
+  color: transparent;
+  background: color-mix(in srgb, var(--accent-amber) 40%, transparent);
+  border-radius: 2px;
+}
+
+.tx-hl mark.cur {
+  background: color-mix(in srgb, var(--accent-amber) 85%, transparent);
+}
+
+::highlight(tx-find) {
+  background-color: color-mix(in srgb, var(--accent-amber) 40%, transparent);
+}
+
+::highlight(tx-find-cur) {
+  background-color: color-mix(in srgb, var(--accent-amber) 85%, transparent);
+}
+
 /* Tempel/seret lampiran ke editor. */
 .tx-body {
   position: relative;
@@ -3426,6 +3520,17 @@ svg.lucide.big-ok {
   height: 13px;
   flex: none;
   color: var(--accent-amber);
+}
+
+.notes-lock {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--accent-blue);
+}
+
+.icon-btn.on {
+  color: var(--accent-blue);
 }
 
 .notes-snippet {
@@ -3901,6 +4006,22 @@ h2 .copy-link svg.lucide {
   width: min(1500px, 100%);
   height: min(900px, 100%);
   gap: 8px;
+}
+
+/* Jendela file manager tersendiri: modal mengisi seluruh jendela, tanpa bingkai dan latar gelap. */
+.fm-window {
+  position: fixed;
+  inset: 0;
+  display: flex;
+}
+
+.fm-window > .modal.fm.fm2 {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding: 12px 16px;
 }
 
 .fm2 .fm-tools {

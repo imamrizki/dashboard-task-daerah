@@ -43,6 +43,9 @@ const api: Api = {
     trash: (paths) => invoke('local:trash', paths),
     open: (path) => invoke('local:open', path)
   },
+  fm: {
+    open: (target) => invoke('fm:open', target)
+  },
   sftp: {
     connect: (req) => invoke('sftp:connect', req),
     disconnect: (sid) => invoke('sftp:disconnect', sid),

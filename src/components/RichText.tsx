@@ -62,16 +62,30 @@ function AttachmentImage({ a, alt }: { a: RmAttachment; alt: string }) {
       <button type="button" className="rt-img" onClick={() => setZoom(true)} title={`${a.filename} · klik untuk memperbesar`}>
         <img src={url} alt={alt} />
       </button>
-      {zoom && (
-        <div className="overlay lightbox" role="dialog" aria-modal="true" aria-label={a.filename} onClick={() => setZoom(false)}>
-          <img src={url} alt={alt} />
-          <div className="lightbox-bar">
-            <span>{a.filename}</span>
-            <button onClick={() => setZoom(false)}>Tutup</button>
-          </div>
-        </div>
-      )}
+      {zoom && <Lightbox url={url} name={a.filename} alt={alt} onClose={() => setZoom(false)} />}
     </>
+  )
+}
+
+// Gambar diperbesar di atas modal. Tutup dengan klik di mana saja, tombol Tutup, atau Esc.
+function Lightbox({ url, name, alt, onClose }: { url: string; name: string; alt?: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+  return (
+    <div className="overlay lightbox" role="dialog" aria-modal="true" aria-label={name} onClick={onClose}>
+      <img src={url} alt={alt ?? name} />
+      <div className="lightbox-bar">
+        <span>{name}</span>
+        <button type="button" onClick={onClose}>Tutup (Esc)</button>
+      </div>
+    </div>
   )
 }
 
@@ -104,15 +118,7 @@ function AttachmentFile({ a }: { a: RmAttachment }) {
         {a.size > 0 && <span className="muted">{fmtSize(a.size)}</span>}
         {loading && <span className="muted">memuat…</span>}
       </button>
-      {url && (
-        <div className="overlay lightbox" role="dialog" aria-modal="true" aria-label={a.filename} onClick={() => setUrl(null)}>
-          <img src={url} alt={a.filename} />
-          <div className="lightbox-bar">
-            <span>{a.filename}</span>
-            <button onClick={() => setUrl(null)}>Tutup</button>
-          </div>
-        </div>
-      )}
+      {url && <Lightbox url={url} name={a.filename} onClose={() => setUrl(null)} />}
     </>
   )
 }

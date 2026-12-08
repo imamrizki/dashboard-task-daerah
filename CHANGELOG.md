@@ -4,6 +4,20 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.20 · 2026-12-08
+
+- **File manager server dibuka di jendela tersendiri**, seperti aplikasi baru, sehingga beberapa server bisa dibuka
+  bersamaan (server yang sama pun bisa dibuka dua kali untuk dua folder). Judul jendela berisi nama daerah. Menutup
+  jendela otomatis memutus koneksi ke server; jendela tetap terbuka walau dashboard utama ditutup.
+- **Kunci catatan dengan master password vault:** tombol gembok di menu Catatan mengunci catatan tertentu. Isi catatan
+  terkunci hanya bisa dilihat, disalin, diubah, dan dihapus setelah vault dibuka; judulnya tetap tampil di daftar dengan
+  ikon gembok. Saat vault terkunci lagi (manual atau otomatis), isinya kembali tersembunyi.
+- **Cari teks di editor catatan:** Ctrl+F (atau tombol kaca pembesar) di editor membuka bilah Cari. Semua kemunculan
+  disorot di tab Edit, Pratinjau, dan Berdampingan; Enter/Shift+Enter untuk berikutnya/sebelumnya, Esc untuk menutup.
+  Ctrl+F di luar editor tetap mencari di daftar catatan.
+- **Tombol Tutup di tampilan gambar kini terbaca** (sebelumnya tampil sebagai kotak putih kosong); tampilan gambar dari
+  riwayat dan deskripsi task juga bisa ditutup dengan Esc.
+
 ## 2.1.19 · 2026-12-08
 
 - **Istilah "ticket" diganti "task" di semua halaman**, termasuk Laporan SLA, Laporan Poin, ekspor Excel kedua laporan,

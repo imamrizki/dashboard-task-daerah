@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Dataset, ErrorCode, HostProbe, ServerItem, SettingsInput, SettingsView, TestResult, VaultEntry, VaultPatch, VaultState } from '../shared/types'
+import type { Dataset, FmTarget, ErrorCode, HostProbe, ServerItem, SettingsInput, SettingsView, TestResult, VaultEntry, VaultPatch, VaultState } from '../shared/types'
 import { EMPTY_FILTERS, type Filters } from './lib/data'
 
 export interface UiError {
@@ -11,15 +11,6 @@ export type Verified = TestResult | { status: 'testing' }
 
 // Navigasi di dalam modal Pengaturan (satu modal untuk server, task/Redmine, dan vault SSH).
 export type SettingsTab = 'server' | 'task' | 'vault'
-
-export interface FmTarget {
-  hostId: string
-  host: string
-  port: number
-  label: string
-  // Shift+klik: langsung minta kredensial manual.
-  forceCreds: boolean
-}
 
 export interface TerminalCreds {
   username?: string
@@ -99,14 +90,12 @@ interface State {
   // Dijalankan setelah vault berhasil dibuka (mis. membuka file manager yang diminta saat terkunci).
   afterUnlock: (() => void) | null
 
-  fm: FmTarget | null
   prompt: PromptState | null
   // Dialog kredensial untuk terminal (muncul bila belum ada username, atau Shift+klik).
   termDlg: { item: ServerItem; error?: string } | null
   openTerminal: (item: ServerItem, forceCreds?: boolean, creds?: TerminalCreds) => void
   closeTermDlg: () => void
   openFm: (item: ServerItem, forceCreds?: boolean) => void
-  closeFm: () => void
   askText: (message: string, value?: string, okText?: string) => Promise<string | null>
   resolvePrompt: (v: string | null) => void
 
@@ -166,10 +155,10 @@ export const useStore = create<State>((set, get) => ({
   checking: false,
   unlockOpen: false,
   afterUnlock: null,
-  fm: null,
   prompt: null,
 
-  // File manager butuh vault terbuka; bila terkunci, minta master password dulu lalu lanjutkan.
+  // File manager dibuka di jendela baru (bisa beberapa server sekaligus).
+  // Butuh vault terbuka; bila terkunci, minta master password dulu lalu lanjutkan.
   openFm(item, forceCreds = false) {
     if (!item.ssh || !item.hostId) return
     const target: FmTarget = {
@@ -179,13 +168,12 @@ export const useStore = create<State>((set, get) => ({
       label: `${item.kota_kabupaten} (${item.hostId})`,
       forceCreds
     }
-    const run = () => set({ fm: target })
+    const run = () =>
+      void window.api.fm.open(target).then((r) => {
+        if (!r.ok) get().showToast(r.message)
+      })
     if (get().vault?.unlocked) run()
     else set({ unlockOpen: true, afterUnlock: run })
-  },
-
-  closeFm() {
-    set({ fm: null })
   },
 
   termDlg: null,

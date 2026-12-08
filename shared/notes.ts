@@ -7,6 +7,10 @@ export interface Note {
   pinned: boolean
   // Diarsipkan: disembunyikan dari daftar utama dan tidak dihitung di badge menu.
   archived: boolean
+  // Dikunci: isi hanya bisa dibuka dengan master password vault.
+  locked: boolean
+  // Hanya di hasil list(): catatan terkunci saat vault tertutup, isinya tidak dikirim (body kosong). Tidak disimpan.
+  sealed?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -33,6 +37,7 @@ export function sanitizeNote(raw: unknown, now = new Date().toISOString()): Note
     body: typeof n.body === 'string' ? n.body.slice(0, MAX_BODY) : '',
     pinned: n.pinned === true,
     archived: n.archived === true,
+    locked: n.locked === true,
     createdAt,
     updatedAt: isIso(n.updatedAt) ? iso(n.updatedAt) : createdAt
   }
