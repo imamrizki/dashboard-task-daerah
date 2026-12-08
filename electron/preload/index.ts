@@ -114,6 +114,10 @@ const api: Api = {
       exportXlsx: () => invoke('redmine:report:export'),
       onProgress: (cb) => subscribe('redmine:report:progress', cb)
     },
+    points: {
+      generate: (req) => invoke('redmine:points:generate', req),
+      exportXlsx: () => invoke('redmine:points:export')
+    },
     testNotify: () => invoke('redmine:testNotify'),
     onSnapshot: (cb) => subscribe('redmine:snapshot', cb),
     onState: (cb) => subscribe('redmine:state', cb),

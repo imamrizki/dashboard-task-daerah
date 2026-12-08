@@ -7,6 +7,8 @@ import * as RF from '../services/redmineFiles'
 import * as R from '../services/redmineService'
 import * as SR from '../services/slaReportService'
 import type { ReportRequest } from '../../shared/slaReport'
+import type { PointRequest } from '../../shared/pointReport'
+import * as PR from '../services/pointReportService'
 import * as SF from '../services/sftpService'
 import * as LF from '../services/localFs'
 import * as T from '../services/terminalService'
@@ -133,6 +135,8 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void, befo
   handle('redmine:report:generate', (_e, req: ReportRequest) => SR.generate(req))
   handle('redmine:report:cancel', () => (SR.cancel(), true as const))
   handle('redmine:report:export', (e) => SR.exportXlsx(BrowserWindow.fromWebContents(e.sender)))
+  handle('redmine:points:generate', (_e, req: PointRequest) => PR.generate(req))
+  handle('redmine:points:export', (e) => PR.exportXlsx(BrowserWindow.fromWebContents(e.sender)))
 
   handle('update:state', () => U.getState())
   handle('update:check', () => U.check(true))

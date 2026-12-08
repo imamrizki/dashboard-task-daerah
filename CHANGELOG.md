@@ -4,6 +4,19 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.17 · 2026-12-08
+
+- **Menu Laporan kini punya dua laporan terpisah: Laporan SLA dan Laporan Poin**, masing-masing dengan form, hasil, dan
+  ekspor Excel sendiri. Laporan Poin menjumlahkan Poin ticket per orang dan per daerah pada rentang Start date (atau
+  Created Date): total, selesai (Deployed/Closed), berjalan, ticket Poin kosong, dan Rejected (poinnya tidak dihitung).
+  Bug Fix tidak berpoin. Ekspor Excel berisi sheet Per Orang, Per Daerah, dan Detail. Pintasan Laporan Poin juga ada di
+  Beranda.
+- **Tempel dan seret gambar ke catatan task:** di form Edit task, gambar bisa ditempel (Ctrl+V), diseret, atau dipilih
+  lewat tombol gambar di toolbar editor catatan/deskripsi. Teks `!nama.png!` disisipkan otomatis dan gambar tampil di
+  Pratinjau; berkas diunggah ke Redmine saat Simpan. Berkas non-gambar disisipkan sebagai `attachment:nama`.
+- **Tombol tautan daerah di modal task:** Publik, Tagihan, Staging, Devel, dan Repo tampil di bawah nama daerah, sekali
+  klik langsung terbuka di browser. Tombol Server juga muncul untuk task yang dibuka dari related issue.
+
 ## 2.1.16 · 2026-12-08
 
 - **Filter menu Server** dirapikan seperti menu Tugas: berada di atas kartu ringkasan dan menempel di bawah header saat

@@ -36,7 +36,7 @@ const NAV: NavItem[] = [
   { id: 'home', label: 'Dashboard', hint: 'Ringkasan task, SLA, server, dan vault', Icon: LayoutDashboard },
   { id: 'servers', label: 'Server', hint: 'Katalog akses server & database per produk', Icon: Server },
   { id: 'tasks', label: 'Tugas', hint: 'Tugas Redmine dan pemantauan SLA', Icon: ListChecks },
-  { id: 'report', label: 'Laporan SLA', hint: 'Laporan SLA per daerah dan ekspor Excel', Icon: BarChart3 },
+  { id: 'report', label: 'Laporan', hint: 'Laporan SLA dan Laporan Poin, ekspor Excel', Icon: BarChart3 },
   { id: 'notes', label: 'Catatan', hint: 'Catatan pribadi', Icon: NotebookPen }
 ]
 

@@ -133,6 +133,29 @@ describe('redmineClient', () => {
     expect(r.timeError).toContain('Activity')
   })
 
+  it('lampiran: berkas diunggah ke /uploads.json lalu tokennya dilampirkan ke task', async () => {
+    const { fn, calls } = mock([{ status: 201, body: { upload: { token: '7.abc' } } }, { status: 204 }])
+    const data = new Uint8Array([137, 80, 78, 71])
+    await updateIssue(cfg, fn, 5, { notes: '!gambar.png!', uploads: [{ filename: 'gambar.png', contentType: 'image/png', data }] })
+    expect(calls.map((c) => c.init.method)).toEqual(['POST', 'PUT'])
+    const up = new URL(calls[0]!.url)
+    expect(up.pathname).toBe('/uploads.json')
+    expect(up.searchParams.get('filename')).toBe('gambar.png')
+    expect((calls[0]!.init.headers as Record<string, string>)['Content-Type']).toBe('application/octet-stream')
+    expect(calls[0]!.init.body).toBe(data)
+    expect(JSON.parse(String(calls[1]!.init.body))).toEqual({
+      issue: { notes: '!gambar.png!', uploads: [{ token: '7.abc', filename: 'gambar.png', content_type: 'image/png' }] }
+    })
+  })
+
+  it('lampiran: unggahan ditolak membatalkan simpan task', async () => {
+    const { fn, calls } = mock([{ status: 422, body: { errors: ['This file cannot be uploaded because it exceeds the maximum allowed file size (5 MB)'] } }])
+    await expect(updateIssue(cfg, fn, 5, { notes: 'x', uploads: [{ filename: 'a.png', contentType: 'image/png', data: new Uint8Array([1]) }] })).rejects.toThrow(
+      /a\.png.*maximum allowed/
+    )
+    expect(calls).toHaveLength(1)
+  })
+
   it('meta: bagian yang ditolak (403) menjadi kosong, bukan gagal total', async () => {
     const fn: FetchFn = async (url) => {
       const p = new URL(url).pathname

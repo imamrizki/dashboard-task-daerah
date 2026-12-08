@@ -6,6 +6,7 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  ImagePlus,
   Italic,
   Link,
   List,
@@ -16,8 +17,9 @@ import {
   Underline,
   type LucideIcon
 } from 'lucide-react'
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import type { RmAttachment } from '../../shared/types'
+import { insertOwnLine } from '../lib/attachPaste'
 import { insertBlock, prefixLines, wrapSelection, type Edit } from '../lib/textileEdit'
 import { RichText } from './RichText'
 
@@ -89,7 +91,8 @@ export function TextileEditor({
   split = false,
   tab: tabProp,
   onTab,
-  onIssue
+  onIssue,
+  onFiles
 }: {
   value: string
   onChange: (v: string) => void
@@ -107,12 +110,69 @@ export function TextileEditor({
   tab?: TxTab
   onTab?: (t: TxTab) => void
   onIssue?: (id: number) => void
+  // Berkas yang ditempel, diseret, atau dipilih; mengembalikan teks Textile untuk disisipkan (null = batal).
+  onFiles?: (files: File[]) => Promise<string | null>
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const [tabState, setTabState] = useState<TxTab>('edit')
   const tab = tabProp ?? tabState
   const setTab = (t: TxTab) => (onTab ? onTab(t) : setTabState(t))
   const [help, setHelp] = useState(false)
+  const [dropping, setDropping] = useState(false)
+  const depth = useRef(0)
+  const picker = useRef<HTMLInputElement>(null)
+
+  // Teks sisipan diletakkan di posisi kursor saat berkas masuk (berkas dibaca dulu secara asinkron).
+  const addFiles = async (files: File[]) => {
+    const el = ref.current
+    if (!onFiles || files.length === 0 || disabled) return
+    const a = el?.selectionStart ?? value.length
+    const b = el?.selectionEnd ?? a
+    const text = await onFiles(files)
+    if (!text) return
+    const cur = ref.current?.value ?? value
+    const r = insertOwnLine(cur, Math.min(a, cur.length), Math.min(b, cur.length), text)
+    if (maxLength && r.value.length > maxLength) return
+    onChange(r.value)
+    requestAnimationFrame(() => {
+      ref.current?.focus()
+      ref.current?.setSelectionRange(r.selStart, r.selEnd)
+    })
+  }
+
+  const hasFiles = (e: DragEvent) => !!onFiles && !disabled && e.dataTransfer.types.includes('Files')
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = [...e.clipboardData.files]
+    if (!onFiles || files.length === 0) return
+    e.preventDefault()
+    void addFiles(files)
+  }
+  const dnd = onFiles
+    ? {
+        onDragEnter: (e: DragEvent) => {
+          if (!hasFiles(e)) return
+          e.preventDefault()
+          depth.current++
+          setDropping(true)
+        },
+        onDragOver: (e: DragEvent) => {
+          if (!hasFiles(e)) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+        },
+        onDragLeave: () => {
+          depth.current = Math.max(0, depth.current - 1)
+          if (depth.current === 0) setDropping(false)
+        },
+        onDrop: (e: DragEvent) => {
+          depth.current = 0
+          setDropping(false)
+          if (!hasFiles(e)) return
+          e.preventDefault()
+          void addFiles([...e.dataTransfer.files])
+        }
+      }
+    : {}
 
   const apply = (t: Tool) => {
     const el = ref.current
@@ -170,6 +230,33 @@ export function TextileEditor({
             </button>
           )
         )}
+        {onFiles && (
+          <>
+            <span className="tx-sep" />
+            <button
+              type="button"
+              className="tx-btn"
+              title="Sisipkan gambar atau berkas (bisa juga tempel Ctrl+V atau seret ke sini)"
+              aria-label="Sisipkan gambar atau berkas"
+              disabled={disabled || tab === 'preview'}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => picker.current?.click()}
+            >
+              <ImagePlus />
+            </button>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                const files = [...(e.target.files ?? [])]
+                e.target.value = ''
+                void addFiles(files)
+              }}
+            />
+          </>
+        )}
         <span className="spacer" />
         <button
           type="button"
@@ -193,7 +280,7 @@ export function TextileEditor({
           ))}
         </dl>
       )}
-      <div className="tx-body">
+      <div className={`tx-body ${dropping ? 'tx-dropping' : ''}`} {...dnd}>
         {tab !== 'preview' && (
           <textarea
             ref={ref}
@@ -202,6 +289,7 @@ export function TextileEditor({
             value={value}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={onKey}
+            onPaste={onPaste}
             disabled={disabled}
             maxLength={maxLength}
             placeholder={placeholder}
@@ -218,6 +306,7 @@ export function TextileEditor({
             )}
           </div>
         )}
+        {dropping && <div className="tx-drop">Lepas untuk melampirkan</div>}
       </div>
     </div>
   )

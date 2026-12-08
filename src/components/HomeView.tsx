@@ -8,6 +8,7 @@ import { deploysOn, slaOver, slaWarn, sortRows, type TaskRow } from '../lib/task
 import { PointsDialog } from './PointsDialog'
 import { TaskListDialog, type TaskList } from './TaskListDialog'
 import { useTaskRows, useToday } from '../lib/useTaskRows'
+import { usePointReport } from '../reportStore'
 import { useRm } from '../rmStore'
 import { useStore } from '../store'
 import { fmtDateTime, fmtDue, fmtTime, Kpi, SlaCell, trackerClass } from './taskBits'
@@ -289,8 +290,11 @@ export function HomeView() {
               <h3>Pintasan</h3>
             </header>
             <div className="shortcuts">
-              <button onClick={() => setMode('report')}>
+              <button onClick={() => (usePointReport.getState().setTab('sla'), setMode('report'))}>
                 <BarChart3 /> Laporan SLA
+              </button>
+              <button onClick={() => (usePointReport.getState().setTab('points'), setMode('report'))}>
+                <BarChart3 /> Laporan Poin
               </button>
               <button
                 onClick={() => {

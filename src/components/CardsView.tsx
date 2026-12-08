@@ -5,23 +5,18 @@ import {
   Clock,
   Database,
   EyeOff,
-  FlaskConical,
   FolderOpen,
-  GitBranch,
-  Globe,
   ListChecks,
   KeyRound,
   Phone,
-  Receipt,
   Terminal,
-  User,
-  Wrench,
-  type LucideIcon
+  User
 } from 'lucide-react'
 import type { ServerItem } from '../../shared/types'
 import { areaProductKey } from '../../shared/redmine'
 import { dbEngine, hostLabel } from '../lib/data'
 import { productColor } from '../lib/productColors'
+import { serverLinks } from './AreaLinks'
 import { CopyButton } from './CopyButton'
 import { isReadyEntry } from '../lib/hosts'
 import { useRm } from '../rmStore'
@@ -70,14 +65,7 @@ function ServerCard({ item }: { item: ServerItem }) {
   const ssh = hostLabel(item.ssh)
   const db = hostLabel(item.db)
   const notes = item.ip_port_ssh_akses_tv_production
-  const links: [LucideIcon, string, string][] = [
-    [Globe, 'Publik', item.url_aplikasi_publik],
-    [Receipt, 'Tagihan', item.url_cek_tagihan],
-    [FlaskConical, 'Staging', item.url_staging],
-    [Wrench, 'Devel', item.url_devel],
-    [GitBranch, 'Repo', item.repository]
-  ]
-  const shownLinks = links.filter(([, , v]) => v)
+  const shownLinks = serverLinks(item)
   const hasContact = item.nama || item.no_hp || item.am
   const hasDetail = hasContact || item.add_ons || db || shownLinks.length > 0 || item.jam_backup_db || notes
 

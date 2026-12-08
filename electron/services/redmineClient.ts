@@ -1,5 +1,5 @@
 // Klien REST Redmine: header X-Redmine-API-Key, redirect tidak diikuti, tanpa credential di URL.
-import type { RedmineUpdate, RmAttachment, RmFieldDef, RmIssue, RmIssueMeta, RmJournal, RmOption, RmRelated, RmStatus, SlaEvent } from '../../shared/types'
+import type { RedmineUpdate, RmAttachment, RmUploadFile, RmFieldDef, RmIssue, RmIssueMeta, RmJournal, RmOption, RmRelated, RmStatus, SlaEvent } from '../../shared/types'
 import {
   buildRelated,
   normalizeAttachments,
@@ -30,20 +30,39 @@ function messageFromErrors(body: unknown): string {
   return 'Redmine menolak perubahan.'
 }
 
-async function request(cfg: RmConfig, fetchFn: FetchFn, method: 'GET' | 'PUT' | 'POST', path: string, query: Query = {}, body?: unknown): Promise<unknown> {
+async function request(
+  cfg: RmConfig,
+  fetchFn: FetchFn,
+  method: 'GET' | 'PUT' | 'POST',
+  path: string,
+  query: Query = {},
+  body?: unknown,
+  raw?: Uint8Array
+): Promise<unknown> {
   const url = new URL(cfg.baseUrl.replace(/\/+$/, '') + path)
   for (const [k, v] of Object.entries(query)) url.searchParams.set(k, String(v))
 
   const headers: Record<string, string> = { Accept: 'application/json', 'X-Redmine-API-Key': cfg.apiKey }
-  let payload: string | undefined
-  if (body !== undefined) {
+  let payload: string | Uint8Array | undefined
+  if (raw) {
+    // Unggah berkas: isi mentah, sesuai /uploads.json Redmine.
+    headers['Content-Type'] = 'application/octet-stream'
+    payload = raw
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
     payload = JSON.stringify(body)
   }
 
   let res: Response
   try {
-    res = await fetchFn(url.toString(), { method, headers, body: payload, redirect: 'error', signal: AbortSignal.timeout(cfg.timeoutMs) })
+    res = await fetchFn(url.toString(), {
+      method,
+      headers,
+      body: payload as RequestInit['body'],
+      redirect: 'error',
+      // Unggahan besar diberi waktu lebih lama.
+      signal: AbortSignal.timeout(raw ? Math.max(cfg.timeoutMs, 120_000) : cfg.timeoutMs)
+    })
   } catch (err) {
     const e = err as { name?: string; message?: string; cause?: { code?: string } }
     if (e.name === 'TimeoutError' || e.name === 'AbortError') {
@@ -66,6 +85,7 @@ async function request(cfg: RmConfig, fetchFn: FetchFn, method: 'GET' | 'PUT' | 
     }
   }
   if (res.status === 422) throw new AppError('REJECTED', messageFromErrors(json))
+  if (res.status === 413) throw new AppError('REJECTED', 'Berkas terlalu besar untuk diterima Redmine (HTTP 413).')
   if (!res.ok) throw new AppError('HTTP', `Redmine membalas HTTP ${res.status}.`)
   return json
 }
@@ -142,6 +162,8 @@ export interface ProjectIssueQuery {
   to: string
   mine: boolean
   maxIssues: number
+  // Kolom tanggal untuk rentang (bawaan Created Date).
+  dateField?: 'created_on' | 'start_date'
 }
 
 // Semua ticket (terbuka dan tertutup) di proyek dan subproject-nya untuk laporan SLA.
@@ -154,7 +176,7 @@ export async function listProjectIssues(
 ): Promise<RmIssue[]> {
   const out: RmIssue[] = []
   for (let page = 0; ; page++) {
-    const query: Query = { project_id: q.project, status_id: '*', created_on: `><${q.from}|${q.to}`, sort: 'id', limit: PAGE, offset: page * PAGE }
+    const query: Query = { project_id: q.project, status_id: '*', [q.dateField ?? 'created_on']: `><${q.from}|${q.to}`, sort: 'id', limit: PAGE, offset: page * PAGE }
     if (q.mine) query.assigned_to_id = 'me'
     const json = (await request(cfg, fetchFn, 'GET', '/issues.json', query)) as { issues?: unknown[]; total_count?: number } | null
     if (!json || !Array.isArray(json.issues)) throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat daftar task.')
@@ -250,6 +272,20 @@ export async function getIssue(cfg: RmConfig, fetchFn: FetchFn, id: number, meId
   }
 }
 
+// Mengunggah satu berkas ke Redmine; token yang dikembalikan dipakai untuk melampirkannya ke task.
+export async function uploadFile(cfg: RmConfig, fetchFn: FetchFn, file: RmUploadFile): Promise<string> {
+  let json: unknown
+  try {
+    json = await request(cfg, fetchFn, 'POST', '/uploads.json', { filename: file.filename }, undefined, file.data)
+  } catch (err) {
+    if (err instanceof AppError) throw new AppError(err.code, `Gagal mengunggah ${file.filename}: ${err.message}`)
+    throw err
+  }
+  const token = (json as { upload?: { token?: unknown } } | null)?.upload?.token
+  if (typeof token !== 'string' || token === '') throw new AppError('BAD_RESPONSE', `Redmine tidak mengembalikan token unggahan untuk ${file.filename}.`)
+  return token
+}
+
 export async function updateIssue(cfg: RmConfig, fetchFn: FetchFn, id: number, change: RedmineUpdate): Promise<{ timeError?: string }> {
   const issue: Record<string, unknown> = {}
   if (change.notes !== undefined && change.notes.trim() !== '') {
@@ -269,8 +305,14 @@ export async function updateIssue(cfg: RmConfig, fetchFn: FetchFn, id: number, c
   if (change.estimatedHours !== undefined) issue.estimated_hours = change.estimatedHours ?? ''
   if (change.doneRatio !== undefined) issue.done_ratio = change.doneRatio
   if (change.customFields && change.customFields.length > 0) issue.custom_fields = change.customFields
-  const hasIssue = Object.keys(issue).length > 0
+  const files = change.uploads ?? []
+  const hasIssue = Object.keys(issue).length > 0 || files.length > 0
   if (!hasIssue && !change.timeEntry) throw new AppError('INVALID', 'Tidak ada perubahan untuk dikirim.')
+  if (files.length > 0) {
+    const uploads: { token: string; filename: string; content_type: string }[] = []
+    for (const f of files) uploads.push({ token: await uploadFile(cfg, fetchFn, f), filename: f.filename, content_type: f.contentType })
+    issue.uploads = uploads
+  }
   if (hasIssue) await request(cfg, fetchFn, 'PUT', `/issues/${id}.json`, {}, { issue })
   if (change.timeEntry) {
     const t = change.timeEntry

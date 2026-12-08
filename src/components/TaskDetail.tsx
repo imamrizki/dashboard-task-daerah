@@ -3,9 +3,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { issueUrl } from '../../shared/redmine'
 import type { RmChange, RmIssueDetail, RmIssueMeta, RmOption, RmRelated } from '../../shared/types'
 import { fmtDay, keyFields } from '../lib/taskFields'
+import { serverItemFor } from '../lib/tasks'
 import { useTaskRows } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
 import { useStore } from '../store'
+import { AreaLinks } from './AreaLinks'
 import { Attachments } from './Attachments'
 import { CopyButton } from './CopyButton'
 import { RichText } from './RichText'
@@ -165,9 +167,18 @@ export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolea
     }
   }, [projectId])
 
+  // Baris server daerah task ini (untuk tombol tautan Publik, Tagihan, Staging, Devel, Repo).
+  const items = useStore((s) => s.dataset?.items)
+  const projectMap = useRm((s) => s.settings?.projectMap)
+  const serverItem = useMemo(
+    () => (issue && items ? serverItemFor(issue, items, projectMap ?? {}) : null),
+    [issue, items, projectMap]
+  )
+  const areaCode = row?.area?.code ?? serverItem?.kode_area
+
   const toServer = () => {
-    if (!row?.area) return
-    setFilter({ query: row.area.code, product: 'ALL' })
+    if (!areaCode) return
+    setFilter({ query: areaCode, product: 'ALL' })
     setMode('servers')
     closeTask(null)
   }
@@ -206,6 +217,7 @@ export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolea
                 {issue?.tracker ?? 'Task'} <TaskNo id={id} />
               </h2>
               {issue?.projectName && <p className="muted task-head-area">{issue.projectName}</p>}
+              {serverItem && <AreaLinks item={serverItem} />}
             </div>
             <div className="task-head-actions">
               {detail && !editing && (
@@ -213,7 +225,7 @@ export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolea
                   <Pencil /> Edit
                 </button>
               )}
-              {row?.area && (
+              {areaCode && (
                 <button onClick={toServer} title="Lihat server daerah ini">
                   <Server /> Server
                 </button>

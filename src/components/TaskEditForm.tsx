@@ -1,13 +1,35 @@
-import { useMemo, useState } from 'react'
+import { Paperclip, X } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
 import { localDate } from '../../shared/redmine'
+import { attachName, dropMention, isImageType, mentions, snippetFor } from '../lib/attachPaste'
 import { keyFields } from '../lib/taskFields'
-import type { RedmineUpdate, RmFieldDef, RmIssueDetail, RmIssueMeta, RmOption } from '../../shared/types'
+import type { RedmineUpdate, RmAttachment, RmFieldDef, RmIssueDetail, RmIssueMeta, RmOption, RmUploadFile } from '../../shared/types'
 import { useStore } from '../store'
+import { rememberPreview } from './RichText'
 import { TextileEditor } from './TextileEditor'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const DONE_STEPS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
 const isDeployStatus = (name: string) => /^deployed$/i.test(name.trim())
+const MAX_FILE_MB = 20
+
+// Berkas yang ditempel/diseret ke catatan atau deskripsi; baru diunggah ke Redmine saat Simpan.
+interface Pending {
+  id: number
+  name: string
+  file: File
+  type: string
+}
+
+const readDataUrl = (f: File) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result))
+    r.onerror = () => reject(r.error)
+    r.readAsDataURL(f)
+  })
+
+const fmtSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
 
 // Pilihan dengan nilai saat ini selalu ada, walau daftar dari server gagal dimuat atau tidak memuatnya.
 function Select({
@@ -89,6 +111,8 @@ export function TaskEditForm({
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState<Pending[]>([])
+  const nextId = useRef(-1)
 
   const touch =
     <T,>(set: (v: T) => void) =>
@@ -155,13 +179,68 @@ export function TaskEditForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tracker, subject, description, status, priority, assignee, version, start, due, estimated, done, cf, notes, priv, i])
 
-  const dirty = labels.length > 0
+  // Hanya berkas yang masih dirujuk di catatan/deskripsi yang diunggah; rujukan yang dihapus berarti berkasnya batal.
+  const used = useMemo(() => pending.filter((p) => mentions(notes, p.name) || mentions(description, p.name)), [pending, notes, description])
+  const allLabels = used.length > 0 ? [...labels, `Lampiran (${used.length})`] : labels
+  const allAttachments = useMemo<RmAttachment[]>(
+    () => [
+      ...detail.attachments,
+      ...pending.map((p) => ({ id: p.id, filename: p.name, size: p.file.size, contentType: p.type, description: '', author: '', createdOn: '' }))
+    ],
+    [detail.attachments, pending]
+  )
+
+  const onFiles = async (files: File[]): Promise<string | null> => {
+    const big = files.filter((f) => f.size > MAX_FILE_MB * 1024 * 1024)
+    if (big.length > 0) showToast(`${big.map((f) => f.name).join(', ')} melebihi ${MAX_FILE_MB} MB, tidak dilampirkan.`)
+    const ok = files.filter((f) => f.size > 0 && f.size <= MAX_FILE_MB * 1024 * 1024)
+    if (ok.length === 0) return null
+    const taken = new Set([...detail.attachments.map((a) => a.filename.toLowerCase()), ...pending.map((p) => p.name.toLowerCase())])
+    const now = new Date()
+    const added: Pending[] = []
+    for (const file of ok) {
+      const type = file.type || 'application/octet-stream'
+      const name = attachName({ name: file.name, type }, taken, now)
+      taken.add(name.toLowerCase())
+      const id = nextId.current--
+      if (isImageType(type)) {
+        try {
+          rememberPreview(id, await readDataUrl(file))
+        } catch {
+          // Pratinjau gagal dibaca; berkas tetap bisa diunggah.
+        }
+      }
+      added.push({ id, name, file, type })
+    }
+    setPending((list) => [...list, ...added])
+    setConfirming(false)
+    return added.map((p) => snippetFor(p.name, isImageType(p.type))).join('\n')
+  }
+
+  const removePending = (p: Pending) => {
+    setPending((list) => list.filter((x) => x.id !== p.id))
+    setNotes((v) => dropMention(v, p.name))
+    setDescription((v) => (mentions(v, p.name) && !mentions(i.description, p.name) ? dropMention(v, p.name) : v))
+    setConfirming(false)
+  }
+
+  const dirty = allLabels.length > 0
   const defs = meta?.fieldDefs ?? null
 
   const send = async () => {
     setBusy(true)
     setError(null)
-    const r = await window.api.redmine.update(i.id, change)
+    let uploads: RmUploadFile[] | undefined
+    try {
+      if (used.length > 0)
+        uploads = await Promise.all(used.map(async (p) => ({ filename: p.name, contentType: p.type, data: new Uint8Array(await p.file.arrayBuffer()) })))
+    } catch {
+      setBusy(false)
+      setConfirming(false)
+      setError('Berkas lampiran tidak bisa dibaca. Hapus lalu lampirkan ulang.')
+      return
+    }
+    const r = await window.api.redmine.update(i.id, uploads ? { ...change, uploads } : change)
     setBusy(false)
     setConfirming(false)
     if (!r.ok) {
@@ -276,7 +355,8 @@ export function TaskEditForm({
               value={description}
               onChange={touch(setDescription)}
               disabled={busy}
-              attachments={detail.attachments}
+              attachments={allAttachments}
+              onFiles={onFiles}
               ariaLabel="Deskripsi"
             />
           </div>
@@ -347,10 +427,25 @@ export function TaskEditForm({
           onChange={touch(setNotes)}
           disabled={busy}
           maxLength={20000}
-          attachments={detail.attachments}
-          placeholder="Tulis catatan… (format Textile seperti di Redmine)"
+          attachments={allAttachments}
+          onFiles={onFiles}
+          placeholder="Tulis catatan… (format Textile seperti di Redmine). Gambar bisa ditempel (Ctrl+V) atau diseret ke sini."
           ariaLabel="Catatan"
         />
+        {used.length > 0 && (
+          <ul className="tx-pending" aria-label="Lampiran baru">
+            {used.map((p) => (
+              <li key={p.id} title={`${p.name} · diunggah ke Redmine saat Simpan`}>
+                <Paperclip />
+                <span className="tx-pending-name">{p.name}</span>
+                <span className="muted">{fmtSize(p.file.size)}</span>
+                <button type="button" className="icon-btn" onClick={() => removePending(p)} disabled={busy} aria-label={`Batalkan ${p.name}`} title="Batalkan lampiran">
+                  <X />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       <label className="check">
         <input type="checkbox" checked={priv} onChange={(e) => touch(setPriv)(e.target.checked)} disabled={busy} />
@@ -360,7 +455,7 @@ export function TaskEditForm({
       {problem && <div className="notice err">{problem}</div>}
       {error && <div className="notice err">{error}</div>}
       <div className="actions">
-        <span className="muted small">{dirty ? `Akan mengubah: ${labels.join(', ')}.` : 'Belum ada perubahan.'} Tercatat di Redmine atas nama Anda.</span>
+        <span className="muted small">{dirty ? `Akan mengubah: ${allLabels.join(', ')}.` : 'Belum ada perubahan.'} Tercatat di Redmine atas nama Anda.</span>
         <span className="spacer" />
         {confirming ? (
           <>

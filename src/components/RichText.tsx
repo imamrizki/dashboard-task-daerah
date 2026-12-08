@@ -15,6 +15,11 @@ interface Ctx {
 // Pratinjau gambar lampiran di-cache per id selama aplikasi berjalan.
 const previewCache = new Map<number, string>()
 
+// Gambar yang belum diunggah (tempelan di form edit) memakai id negatif dan pratinjau lokal.
+export function rememberPreview(id: number, dataUrl: string): void {
+  previewCache.set(id, dataUrl)
+}
+
 function AttachmentImage({ a, alt }: { a: RmAttachment; alt: string }) {
   const showToast = useStore((s) => s.showToast)
   const [url, setUrl] = useState<string | null>(previewCache.get(a.id) ?? null)
@@ -23,6 +28,10 @@ function AttachmentImage({ a, alt }: { a: RmAttachment; alt: string }) {
 
   useEffect(() => {
     if (url) return
+    if (a.id < 0) {
+      setUrl(previewCache.get(a.id) ?? null)
+      return
+    }
     let alive = true
     void window.api.redmine.attachmentPreview(a.id).then((r) => {
       if (!alive) return

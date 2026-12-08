@@ -10,7 +10,7 @@ import { UnlockDialog } from './components/UnlockDialog'
 import { HomeView } from './components/HomeView'
 import { NotesView } from './components/NotesView'
 import { Sidebar } from './components/Sidebar'
-import { SlaReportView } from './components/SlaReportView'
+import { ReportView } from './components/ReportView'
 import { KpiGrid } from './components/KpiGrid'
 import { SettingsModal } from './components/SettingsModal'
 import { StatsView } from './components/StatsView'
@@ -33,7 +33,7 @@ const PAGES = {
   home: { title: 'Dashboard', sub: 'Ringkasan task, SLA, server, dan vault' },
   servers: { title: 'Server', sub: 'Katalog koneksi database & server SSH per produk' },
   tasks: { title: 'Tugas', sub: 'Tugas Redmine dan pemantauan SLA' },
-  report: { title: 'Laporan SLA', sub: 'Laporan per daerah sesuai Pedoman SLA Tim Produksi V-TAX' },
+  report: { title: 'Laporan', sub: 'Laporan SLA (Pedoman SLA Tim Produksi V-TAX) dan Laporan Poin, masing-masing terpisah' },
   notes: { title: 'Catatan', sub: 'Catatan pribadi, tersimpan terenkripsi di komputer ini' }
 } as const
 
@@ -130,7 +130,7 @@ export function App() {
         ) : rm.mode === 'tasks' ? (
           <TasksView />
         ) : rm.mode === 'report' ? (
-          <SlaReportView />
+          <ReportView />
         ) : rm.mode === 'notes' ? (
           <NotesView />
         ) : items.length === 0 ? (

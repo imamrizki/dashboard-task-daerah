@@ -452,6 +452,9 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0
 const bad = (what: string) => new AppError('INVALID', `${what} tidak valid.`)
 
+const MAX_UPLOADS = 20
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+
 function validateUpdate(change: RedmineUpdate): void {
   const c = change as Record<string, unknown>
   if (c.notes !== undefined && (typeof c.notes !== 'string' || c.notes.length > 20_000)) throw bad('Komentar')
@@ -476,6 +479,27 @@ function validateUpdate(change: RedmineUpdate): void {
   if (cf !== undefined) {
     const ok = Array.isArray(cf) && cf.length <= 60 && cf.every((f) => Number.isInteger(f.id) && typeof f.value === 'string' && f.value.length <= 5000)
     if (!ok) throw bad('Custom field')
+  }
+  const up = change.uploads
+  if (up !== undefined) {
+    const ok =
+      Array.isArray(up) &&
+      up.length <= MAX_UPLOADS &&
+      up.every(
+        (f) =>
+          typeof f === 'object' &&
+          f !== null &&
+          typeof f.filename === 'string' &&
+          f.filename.trim() !== '' &&
+          f.filename.length <= 255 &&
+          !/[\\/]/.test(f.filename) &&
+          typeof f.contentType === 'string' &&
+          f.contentType.length <= 255 &&
+          f.data instanceof Uint8Array &&
+          f.data.byteLength > 0 &&
+          f.data.byteLength <= MAX_UPLOAD_BYTES
+      )
+    if (!ok) throw bad(`Lampiran (maksimal ${MAX_UPLOADS} berkas, masing-masing ${MAX_UPLOAD_BYTES / 1024 / 1024} MB)`)
   }
   const t = change.timeEntry
   if (t !== undefined) {

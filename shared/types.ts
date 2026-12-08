@@ -546,6 +546,14 @@ export interface RedmineUpdate {
   customFields?: { id: number; value: string }[]
   // Catatan waktu kerja; dikirim sebagai time entry terpisah setelah task tersimpan.
   timeEntry?: { hours: number; activityId: number; comments?: string }
+  // Berkas baru (mis. gambar yang ditempel/diseret ke catatan); diunggah dulu, lalu dilampirkan bersama perubahan task.
+  uploads?: RmUploadFile[]
+}
+
+export interface RmUploadFile {
+  filename: string
+  contentType: string
+  data: Uint8Array
 }
 
 export interface RedmineTestInfo {

@@ -1205,6 +1205,27 @@ button {
   flex-wrap: wrap;
 }
 
+.task-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.task-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  font-size: 12px;
+  border-radius: 999px;
+}
+
+.task-link svg {
+  width: 13px;
+  height: 13px;
+}
+
 .task-meta {
   display: flex;
   align-items: center;
@@ -2123,6 +2144,16 @@ button {
 
 /* ---- laporan SLA per daerah ---- */
 /* halaman Laporan SLA */
+.report-tabs {
+  align-self: flex-start;
+  margin-bottom: 12px;
+}
+
+.report-total td {
+  font-weight: 600;
+  border-top: 2px solid var(--border);
+}
+
 .report-page {
   display: flex;
   flex-direction: column;
@@ -2892,6 +2923,66 @@ svg.lucide.big-ok {
 .tx-preview {
   padding: 8px 12px;
   overflow: auto;
+}
+
+/* Tempel/seret lampiran ke editor. */
+.tx-body {
+  position: relative;
+}
+
+.tx-drop {
+  position: absolute;
+  inset: 6px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent-blue);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent-blue) 10%, transparent);
+  color: var(--accent-blue);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.tx-pending {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tx-pending li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 4px 2px 9px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel-2);
+}
+
+.tx-pending li > svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.tx-pending-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tx-pending .icon-btn {
+  padding: 2px;
+}
+
+.tx-pending .icon-btn svg {
+  width: 13px;
+  height: 13px;
 }
 
 /* Berdampingan: edit kiri, pratinjau kanan. */

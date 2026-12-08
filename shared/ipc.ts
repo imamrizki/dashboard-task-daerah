@@ -1,3 +1,4 @@
+import type { PointReport, PointRequest } from './pointReport'
 import type {
   Dataset,
   HostProbe,
@@ -162,6 +163,11 @@ export interface Api {
       cancel(): Promise<Result<true>>
       exportXlsx(): Promise<Result<{ saved: boolean; path?: string }>>
       onProgress(cb: (p: ReportProgress) => void): () => void
+    }
+    // Laporan Poin per orang dan per daerah (terpisah dari Laporan SLA; tanpa riwayat, jadi cepat).
+    points: {
+      generate(req: PointRequest): Promise<Result<PointReport>>
+      exportXlsx(): Promise<Result<{ saved: boolean; path?: string }>>
     }
     // Notifikasi percobaan, untuk memastikan toast Windows muncul.
     testNotify(): Promise<Result<true>>

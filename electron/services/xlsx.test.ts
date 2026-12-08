@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { buildReport } from '../../shared/slaReport'
 import { DEFAULT_REDMINE_SETTINGS, type RmIssue } from '../../shared/types'
 import { reportWorkbook } from './slaReportXlsx'
+import { pointWorkbook } from './pointReportXlsx'
+import { buildPointReport } from '../../shared/pointReport'
 import { buildXlsx, colName, crc32, excelDate, sheetNames } from './xlsx'
 
 // Pembaca zip sederhana (via central directory) untuk memeriksa isi workbook.
@@ -146,5 +148,34 @@ describe('xlsx', () => {
     expect(ende).toContain('Enhancement/Development — 1 ticket')
     // Grafik batang per jenis tracker di sheet Ringkasan.
     expect([...files.keys()].filter((k) => k.startsWith('xl/charts/'))).toHaveLength(3)
+  })
+
+  it('laporan Poin: sheet Per Orang, Per Daerah, dan Detail', () => {
+    const mk = (id: number, tracker: string, points: string, who: string) =>
+      ({
+        id,
+        subject: `Task ${id}`,
+        projectId: 1,
+        projectName: '16.07 - BANYUASIN KAB.',
+        tracker,
+        status: { id: 1, name: 'Deployed' },
+        assignedTo: { id: 1, name: who },
+        startDate: '2026-12-01',
+        dueDate: null,
+        createdOn: '2026-12-01T02:00:00Z',
+        points
+      }) as unknown as RmIssue
+    const r = buildPointReport([mk(1, 'Enhancement', '3', 'Budi'), mk(2, 'Support', '', 'Ani'), mk(3, 'Bug Fix', '5', 'Budi')], ['Deployed'], 0, {
+      project: 'v-tax-implementation',
+      from: '2026-12-01',
+      to: '2026-12-31',
+      scope: 'all',
+      basis: 'start'
+    })
+    const files = unzip(pointWorkbook(r))
+    const wb = files.get('xl/workbook.xml')!
+    for (const n of ['Per Orang', 'Per Daerah', 'Detail']) expect(wb).toContain(`name="${n}"`)
+    const all = [...files.values()].join('')
+    for (const t of ['Poin per Orang', 'Budi', 'Ani', 'Poin kosong', '1 ticket dikecualikan']) expect(all).toContain(t)
   })
 })
