@@ -1,15 +1,20 @@
 // Menampilkan teks Textile Redmine (deskripsi, catatan) sebagai elemen React. Tidak memakai innerHTML.
 // Gambar !nama.png! diambil dari lampiran ticket lewat proses utama; gambar dari URL luar tidak dimuat (ditampilkan sebagai tautan).
+import { Image as ImageIcon } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { isPreviewableImage } from '../../shared/redmine'
+import { fmtSize } from '../lib/paths'
 import { parseTextile, type Block, type Inline } from '../../shared/textile'
 import type { RmAttachment } from '../../shared/types'
+import { useRm } from '../rmStore'
 import { useStore } from '../store'
 import { ExtLink } from './Linkify'
 
 interface Ctx {
   attachments: RmAttachment[]
   onIssue?: (id: number) => void
+  // 'file': gambar ditampilkan sebagai info berkas (nama, ukuran); dimuat saat diklik. Dipakai di riwayat task.
+  images: 'inline' | 'file'
 }
 
 // Pratinjau gambar lampiran di-cache per id selama aplikasi berjalan.
@@ -70,6 +75,48 @@ function AttachmentImage({ a, alt }: { a: RmAttachment; alt: string }) {
   )
 }
 
+// Info berkas gambar (tanpa memuat gambarnya). Klik: muat pratinjau dan tampilkan di lightbox; bila gagal, buka berkasnya.
+function AttachmentFile({ a }: { a: RmAttachment }) {
+  const showToast = useStore((s) => s.showToast)
+  const [url, setUrl] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const open = async () => {
+    const cached = previewCache.get(a.id)
+    if (cached) return setUrl(cached)
+    setLoading(true)
+    const r = await window.api.redmine.attachmentPreview(a.id)
+    setLoading(false)
+    if (r.ok) {
+      previewCache.set(a.id, r.data.dataUrl)
+      setUrl(r.data.dataUrl)
+    } else {
+      const o = await window.api.redmine.attachmentOpen(a.id)
+      if (!o.ok) showToast(o.message)
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="rt-file" onClick={() => void open()} disabled={loading} title={`${a.filename} · klik untuk melihat`}>
+        <ImageIcon />
+        <span className="rt-file-name">{a.filename}</span>
+        {a.size > 0 && <span className="muted">{fmtSize(a.size)}</span>}
+        {loading && <span className="muted">memuat…</span>}
+      </button>
+      {url && (
+        <div className="overlay lightbox" role="dialog" aria-modal="true" aria-label={a.filename} onClick={() => setUrl(null)}>
+          <img src={url} alt={a.filename} />
+          <div className="lightbox-bar">
+            <span>{a.filename}</span>
+            <button onClick={() => setUrl(null)}>Tutup</button>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
 function renderInline(nodes: Inline[], ctx: Ctx): ReactNode[] {
   return nodes.map((n, i) => {
     switch (n.t) {
@@ -115,7 +162,8 @@ function renderInline(nodes: Inline[], ctx: Ctx): ReactNode[] {
       case 'img': {
         const name = decodeURIComponent(n.src.split('/').pop() ?? n.src).toLowerCase()
         const a = ctx.attachments.find((x) => x.filename.toLowerCase() === name)
-        if (a && isPreviewableImage(a.contentType)) return <AttachmentImage key={i} a={a} alt={n.alt} />
+        if (a && isPreviewableImage(a.contentType))
+          return ctx.images === 'file' ? <AttachmentFile key={i} a={a} /> : <AttachmentImage key={i} a={a} alt={n.alt} />
         if (/^https?:\/\//i.test(n.src)) return <ExtLink key={i} href={n.src}>{`[gambar] ${n.alt}`}</ExtLink>
         return (
           <span key={i} className="muted" title="Lampiran tidak ditemukan di ticket ini">
@@ -180,13 +228,16 @@ export function RichText({
   text,
   attachments = [],
   onIssue,
-  className = ''
+  className = '',
+  images = 'inline'
 }: {
   text: string
   attachments?: RmAttachment[]
   onIssue?: (id: number) => void
   className?: string
+  images?: 'inline' | 'file'
 }) {
   const blocks = useMemo(() => parseTextile(text), [text])
-  return <div className={`rich ${className}`}>{renderBlocks(blocks, { attachments, onIssue })}</div>
+  // Rujukan #12345 selalu bisa diklik; bawaannya membuka modal task.
+  return <div className={`rich ${className}`}>{renderBlocks(blocks, { attachments, onIssue: onIssue ?? useRm.getState().openTask, images })}</div>
 }

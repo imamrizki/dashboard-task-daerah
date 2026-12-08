@@ -4,6 +4,16 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.18 · 2026-12-08
+
+- **Nomor task bisa diklik di semua menu** (Dashboard, Tugas, Rincian Poin, Laporan SLA/Poin, related issue) untuk
+  membuka modal task. Rujukan `#12345` di catatan dan deskripsi juga selalu bisa diklik, termasuk di Pratinjau form Edit.
+- **Gambar di riwayat task tidak lagi ditampilkan langsung:** cukup info berkas (nama dan ukuran); klik untuk melihat
+  gambarnya dalam tampilan besar. Riwayat jadi lebih ringkas dan cepat dibuka. Deskripsi task tetap menampilkan gambar.
+- **Tabel laporan bergaris penuh (bordered)** di Laporan SLA dan Laporan Poin agar lebih rapi dibaca.
+- **Header modal task dirapikan:** judul dan tombol Edit/Server/Buka Redmine/Tutup sejajar dalam satu baris; nama daerah
+  dan tombol tautan daerah di bawahnya.
+
 ## 2.1.17 · 2026-12-08
 
 - **Menu Laporan kini punya dua laporan terpisah: Laporan SLA dan Laporan Poin**, masing-masing dengan form, hasil, dan

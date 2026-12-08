@@ -36,11 +36,33 @@ export function CopyTaskLink({ id }: { id: number }) {
 }
 
 // hash: tampilkan "#" di depan nomor (tabel task memakai angka saja).
-export function TaskNo({ id, hash = true, className = '' }: { id: number; hash?: boolean; className?: string }) {
+// Nomor bisa diklik untuk membuka modal task dari menu mana pun (span role="link" karena sering berada di dalam <button>);
+// link={false} untuk nomor task yang modalnya sedang terbuka.
+export function TaskNo({ id, hash = true, className = '', link = true }: { id: number; hash?: boolean; className?: string; link?: boolean }) {
+  const label = `${hash ? '#' : ''}${id}`
+  const open = (e: MouseEvent | KeyboardEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    useRm.getState().openTask(id)
+  }
   return (
     <span className={`task-no ${className}`.trim()}>
-      {hash ? '#' : ''}
-      {id}
+      {link ? (
+        <span
+          role="link"
+          tabIndex={0}
+          className="task-no-link"
+          title={`Buka task #${id}`}
+          onClick={open}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') open(e)
+          }}
+        >
+          {label}
+        </span>
+      ) : (
+        label
+      )}
       <CopyTaskLink id={id} />
     </span>
   )

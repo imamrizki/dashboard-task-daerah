@@ -211,14 +211,13 @@ export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolea
         onClick={(e) => e.target === e.currentTarget && closeTask(null)}
       >
         <div className="modal task-modal">
+          {/* Grid: judul dan tombol satu baris (sejajar tengah); nama daerah dan tautan daerah di bawahnya selebar header. */}
           <header className="task-head">
-            <div>
-              <h2>
-                {issue?.tracker ?? 'Task'} <TaskNo id={id} />
-              </h2>
-              {issue?.projectName && <p className="muted task-head-area">{issue.projectName}</p>}
-              {serverItem && <AreaLinks item={serverItem} />}
-            </div>
+            <h2 className="task-head-title">
+              {issue?.tracker ?? 'Task'} <TaskNo id={id} link={false} />
+            </h2>
+            {issue?.projectName && <p className="muted task-head-area">{issue.projectName}</p>}
+            {serverItem && <AreaLinks item={serverItem} />}
             <div className="task-head-actions">
               {detail && !editing && (
                 <button onClick={() => setEditing(true)}>
@@ -314,7 +313,7 @@ export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolea
                     <b>{j.user.name}</b> · {fmtTime(j.createdOn)}
                   </div>
                   {j.changes.length > 0 && <JournalChanges changes={j.changes} names={names} />}
-                  {j.notes && <RichText className="journal-notes" text={j.notes} attachments={detail.attachments} onIssue={closeTask} />}
+                  {j.notes && <RichText className="journal-notes" text={j.notes} attachments={detail.attachments} onIssue={closeTask} images="file" />}
                 </article>
               ))}
           </section>
