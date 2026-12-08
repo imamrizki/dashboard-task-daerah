@@ -108,6 +108,7 @@ export type ErrorCode =
   | 'NO_VSCODE'
   | 'TOO_LARGE'
   | 'SFTP'
+  | 'LOCAL'
   | 'REJECTED'
   | 'CANCELLED'
   | 'BUSY'
@@ -174,6 +175,22 @@ export interface SftpEntry {
   // Nama pemilik/grup (dari longname server); bila server tidak menyediakan, berisi angka uid/gid.
   owner: string
   group: string
+}
+
+// Panel lokal (kiri) file manager.
+export interface LocalEntry {
+  name: string
+  dir: boolean
+  link: boolean
+  size: number
+  mtime: number
+}
+
+export interface LocalListing {
+  path: string
+  // null = root drive.
+  parent: string | null
+  entries: LocalEntry[]
 }
 
 export interface SftpListing {

@@ -35,6 +35,14 @@ const api: Api = {
     saveCsv: (csv) => invoke('files:saveCsv', csv),
     pathFor: (file) => webUtils.getPathForFile(file)
   },
+  local: {
+    list: (path) => invoke('local:list', path),
+    drives: () => invoke('local:drives'),
+    mkdir: (path) => invoke('local:mkdir', path),
+    rename: (from, name) => invoke('local:rename', from, name),
+    trash: (paths) => invoke('local:trash', paths),
+    open: (path) => invoke('local:open', path)
+  },
   sftp: {
     connect: (req) => invoke('sftp:connect', req),
     disconnect: (sid) => invoke('sftp:disconnect', sid),
@@ -47,6 +55,7 @@ const api: Api = {
     chown: (sid, path, owner, group) => invoke('sftp:chown', sid, path, owner, group),
     download: (sid, remote) => invoke('sftp:download', sid, remote),
     upload: (sid, dir, paths) => invoke('sftp:upload', sid, dir, paths),
+    downloadTo: (sid, remotes, localDir) => invoke('sftp:downloadTo', sid, remotes, localDir),
     edit: (sid, path) => invoke('sftp:edit', sid, path),
     events: (sid) => invoke('sftp:events', sid),
     transfers: (sid) => invoke('sftp:transfers', sid),

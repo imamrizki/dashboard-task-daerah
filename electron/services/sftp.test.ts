@@ -166,7 +166,7 @@ describe('transfer', () => {
     expect(existsSync(join(tmp, 'x'))).toBe(false)
   })
 
-  it('unggah beberapa berkas: sukses, folder dilewati, file lokal tak ada dilaporkan', async () => {
+  it('unggah beberapa berkas: sukses, folder kosong dibuat, file lokal tak ada dilaporkan', async () => {
     const { sid } = await open()
     const big = Buffer.alloc(300_000, 'abc')
     writeFileSync(join(tmp, 'kecil.txt'), 'halo')
@@ -174,9 +174,48 @@ describe('transfer', () => {
     mkdirSync(join(tmp, 'folder'))
     const r = await mgr.upload(sid, '/home/tim', [join(tmp, 'kecil.txt'), join(tmp, 'besar.bin'), join(tmp, 'folder'), join(tmp, 'hantu.txt')])
     expect(r.done).toEqual(['kecil.txt', 'besar.bin'])
-    expect(r.failed.map((f) => f.name)).toEqual(['folder', 'hantu.txt'])
+    expect(r.failed.map((f) => f.name)).toEqual(['hantu.txt'])
+    expect(srv.nodes.get('/home/tim/folder')?.type).toBe('dir')
     expect(srv.read('/home/tim/kecil.txt')).toBe('halo')
     expect(srv.nodes.get('/home/tim/besar.bin')?.data?.equals(big)).toBe(true)
+  })
+
+  it('unggah folder bertingkat ke server (folder yang sudah ada dipakai ulang)', async () => {
+    const { sid } = await open()
+    const src = join(tmp, 'proj')
+    mkdirSync(join(src, 'sub', 'dalam'), { recursive: true })
+    writeFileSync(join(src, 'a.php'), 'A')
+    writeFileSync(join(src, 'sub', 'b.js'), 'B')
+    writeFileSync(join(src, 'sub', 'dalam', 'c.css'), 'C')
+    srv.mkdirp('/home/tim/proj/sub')
+    const r = await mgr.upload(sid, '/home/tim', [src])
+    expect(r.failed).toEqual([])
+    expect(r.done.sort()).toEqual(['a.php', 'b.js', 'c.css'])
+    expect(srv.read('/home/tim/proj/a.php')).toBe('A')
+    expect(srv.read('/home/tim/proj/sub/b.js')).toBe('B')
+    expect(srv.read('/home/tim/proj/sub/dalam/c.css')).toBe('C')
+    expect(mgr.transfers(sid).filter((t) => t.op === 'upload')).toHaveLength(3)
+  })
+
+  it('unduh berkas dan folder bertingkat ke folder lokal; nama yang tidak didukung Windows dilaporkan', async () => {
+    srv.put('/home/tim/web/index.php', 'I')
+    srv.put('/home/tim/web/inc/db.php', 'D')
+    srv.mkdirp('/home/tim/web/kosong')
+    srv.put('/home/tim/web/bad:name.txt', 'X')
+    srv.put('/home/tim/satu.txt', 'S')
+    const { sid } = await open()
+    const dest = join(tmp, 'unduh')
+    mkdirSync(dest)
+    const r = await mgr.downloadTo(sid, ['/home/tim/web', '/home/tim/satu.txt'], dest)
+    expect(r.done.sort()).toEqual(['db.php', 'index.php', 'satu.txt'])
+    expect(r.failed.map((f) => f.name)).toEqual(['/home/tim/web/bad:name.txt'])
+    expect(readFileSync(join(dest, 'web', 'index.php'), 'utf8')).toBe('I')
+    expect(readFileSync(join(dest, 'web', 'inc', 'db.php'), 'utf8')).toBe('D')
+    expect(existsSync(join(dest, 'web', 'kosong'))).toBe(true)
+    expect(readFileSync(join(dest, 'satu.txt'), 'utf8')).toBe('S')
+    // Folder lokal tidak ada / path relatif ditolak.
+    expect(await codeOf(mgr.downloadTo(sid, ['/home/tim/satu.txt'], join(tmp, 'tidak-ada')))).toBe('LOCAL')
+    expect(await codeOf(mgr.downloadTo(sid, ['/home/tim/satu.txt'], 'relatif'))).toBe('INVALID')
   })
 
   it('antrean transfer mencatat unggah/unduh/edit/simpan beserta byte, status, dan bisa dibersihkan', async () => {

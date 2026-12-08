@@ -164,7 +164,7 @@ notifikasi, tray), dan **Vault SSH**.
 - Terkunci otomatis setelah 5 menit tidak aktif, saat layar dikunci, dan saat komputer tidur.
 - Isi massal, impor CSV, dan tes koneksi login.
 
-**File manager SFTP**: jelajah, unggah/unduh, buat/ganti nama/hapus, ubah izin, dan edit berkas di VS Code dengan simpan otomatis (tetap tersimpan ke server walau file manager ditutup, sampai aplikasi ditutup; berkas sementara ditaruh di folder temp `dashboard-daerah-edit/<nama server>/<path di server>`).
+**File manager SFTP** dua panel seperti WinSCP (kiri folder lokal, kanan server): transfer berkas dan folder dua arah lewat tombol Unggah/Unduh, F5, atau seret antarpanel (juga dari Explorer ke panel server), dengan antrean progres di bawah; pintasan F2 ganti nama, F7 folder baru, Delete hapus (lokal ke Recycle Bin), Backspace naik folder, Tab pindah panel; buat/ganti nama/hapus, ubah izin, dan edit berkas di VS Code dengan simpan otomatis (tetap tersimpan ke server walau file manager ditutup, sampai aplikasi ditutup; berkas sementara ditaruh di folder temp `dashboard-daerah-edit/<nama server>/<path di server>`).
 
 **Terminal SSH**: membuka Windows Terminal dengan login otomatis dari vault (password tidak ditulis ke disk).
 Server lama yang hanya menawarkan host key ssh-rsa/ssh-dss tetap didukung.

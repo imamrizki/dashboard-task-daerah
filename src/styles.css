@@ -3716,3 +3716,253 @@ h2 .copy-link svg.lucide {
   width: 16px;
   height: 16px;
 }
+
+/* ---- file manager dua panel (seperti WinSCP): kiri lokal, kanan server ---- */
+.modal.fm.fm2 {
+  width: min(1500px, 100%);
+  height: min(900px, 100%);
+  gap: 8px;
+}
+
+.fm2 .fm-tools {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fm-sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--border);
+  margin: 0 4px;
+}
+
+.fm-active {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fm-active svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+
+.fm-notice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.fm-notice > span {
+  flex: 1;
+}
+
+.fm2-panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.fm2-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.fm2-pane.active {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.fm2-pane.dropping {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}
+
+.fm2-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  min-width: 0;
+}
+
+.fm2-pane.active .fm2-title {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
+}
+
+.fm2-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  flex: none;
+}
+
+.fm2-who svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+
+.fm2-count {
+  margin-left: auto;
+}
+
+.fm2-pathbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.fm2-pathbar input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
+.fm2-pathbar .icon-only {
+  padding: 4px 6px;
+}
+
+.fm2-pathbar .icon-only svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.fm2-drive {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.fm2-drive svg.lucide {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+
+.fm2-drive select {
+  padding: 3px 4px;
+  font-size: 12px;
+}
+
+.fm2-table {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+
+.fm2-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.fm2-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel-2);
+  text-align: left;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.fm2-th {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.fm2-th svg.lucide {
+  width: 12px;
+  height: 12px;
+}
+
+.fm2-table td {
+  padding: 3px 8px;
+  white-space: nowrap;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+}
+
+.fm2-table .num {
+  text-align: right;
+}
+
+.fm2-table th.fm2-name,
+.fm2-table td.fm2-name {
+  width: 100%;
+  max-width: 0;
+}
+
+.fm2-table tbody tr {
+  cursor: default;
+  user-select: none;
+}
+
+.fm2-table tbody tr:hover {
+  background: var(--panel-2);
+}
+
+.fm2-table tbody tr.selected {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.fm2-pane:not(.active) .fm2-table tbody tr.selected {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.fm2-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fm2-cell svg.lucide {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.fm2-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fm2-status {
+  padding: 4px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--panel-2);
+}
+
+.fm2 .fm-queue {
+  max-height: 30%;
+}
+
+@media (max-width: 900px) {
+  .fm2-panes {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+}

@@ -21,6 +21,7 @@ import type {
   TestInfo,
   TestResult,
   TransferSummary,
+  LocalListing,
   VaultEntry,
   VaultPatch,
   VaultReveal,
@@ -72,6 +73,15 @@ export interface Api {
     test(ids: string[]): Promise<Result<Record<string, TestResult>>>
     forgetHostKey(id: string): Promise<Result<true>>
   }
+  // Panel lokal file manager. Hapus = ke Recycle Bin; open menolak berkas program/skrip.
+  local: {
+    list(path?: string): Promise<Result<LocalListing>>
+    drives(): Promise<Result<{ drives: string[]; home: string }>>
+    mkdir(path: string): Promise<Result<true>>
+    rename(from: string, name: string): Promise<Result<true>>
+    trash(paths: string[]): Promise<Result<true>>
+    open(path: string): Promise<Result<true>>
+  }
   sftp: {
     // Butuh vault terbuka. Tanpa kredensial di vault/isian -> galat NEED_CREDS.
     connect(req: SftpConnectReq): Promise<Result<SftpSession>>
@@ -88,6 +98,8 @@ export interface Api {
     download(sid: string, remotePath: string): Promise<Result<{ saved: boolean; path?: string }>>
     // localPaths dihilangkan -> dialog pilih file native; diisi -> dari drag & drop.
     upload(sid: string, remoteDir: string, localPaths?: string[]): Promise<Result<TransferSummary>>
+    // Unduh berkas/folder (rekursif) ke folder lokal (panel kiri), tanpa dialog.
+    downloadTo(sid: string, remotePaths: string[], localDir: string): Promise<Result<TransferSummary>>
     // Unduh ke folder temp, buka di VS Code, unggah balik otomatis saat disimpan.
     edit(sid: string, remotePath: string): Promise<Result<true>>
     events(sid: string): Promise<Result<SftpEvent[]>>

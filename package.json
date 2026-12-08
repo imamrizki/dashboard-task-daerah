@@ -1,7 +1,7 @@
 {
   "name": "dashboard-daerah",
   "productName": "Dashboard Akses Daerah",
-  "version": "2.1.14",
+  "version": "2.1.15",
   "private": true,
   "description": "Dashboard akses daerah & server (Electron + React)",
   "main": "./out/main/index.js",

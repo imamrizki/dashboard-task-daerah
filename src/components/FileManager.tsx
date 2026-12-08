@@ -1,24 +1,27 @@
+// File manager dua panel seperti WinSCP: kiri folder lokal, kanan folder server.
+// Transfer: tombol Unggah/Unduh, F5, atau seret baris dari satu panel ke panel lain (juga seret berkas dari Explorer ke panel server).
+// Transfer berjalan di belakang; progresnya tampil di antrean di bawah, dan panel tujuan dimuat ulang saat selesai.
 import {
-  ArrowUp,
-  Download,
-  File,
+  ArrowLeft,
+  ArrowRight,
+  ExternalLink,
   FilePlus,
-  Folder,
   FolderOpen,
   FolderPlus,
-  Link2,
-  RefreshCw,
+  HardDrive,
+  Monitor,
+  Server,
   Shield,
   SquarePen,
   TextCursorInput,
   Trash2,
-  Upload,
   UserCog
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
-import type { ErrorCode, SftpEntry, SftpSession } from '../../shared/types'
-import { baseName, breadcrumbs, fmtDate, fmtSize, joinPath, parentPath } from '../lib/paths'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import type { ErrorCode, LocalEntry, SftpEntry, SftpSession, TransferSummary } from '../../shared/types'
+import { baseName, joinPath, parentPath } from '../lib/paths'
 import { useStore, type FmTarget } from '../store'
+import { FilePane, type PaneEntry, type Side } from './FilePane'
 import { TransferQueue } from './TransferQueue'
 
 type Phase = 'connecting' | 'creds' | 'ready' | 'failed'
@@ -29,22 +32,28 @@ interface Err {
 
 const EVENTS_POLL_MS = 2000
 
-// Folder terakhir yang dibuka per login (user@host:port), disimpan di komputer ini.
+// Folder terakhir: server per login (user@host:port), lokal satu untuk semua; disimpan di komputer ini.
 const lastDirKey = (label: string) => `fm.lastDir.${label}`
-const readLastDir = (label: string): string | null => {
+const LOCAL_DIR_KEY = 'fm.localDir'
+const readKey = (k: string): string | null => {
   try {
-    return localStorage.getItem(lastDirKey(label))
+    return localStorage.getItem(k)
   } catch {
     return null
   }
 }
-const writeLastDir = (label: string, dir: string) => {
+const writeKey = (k: string, v: string) => {
   try {
-    localStorage.setItem(lastDirKey(label), dir)
+    localStorage.setItem(k, v)
   } catch {
     /* penyimpanan tidak tersedia: abaikan */
   }
 }
+
+// Path lokal Windows.
+const joinLocal = (dir: string, name: string) => (/[\\/]$/.test(dir) ? dir : `${dir}\\`) + name
+
+const listOf = (names: string[]) => `${names.slice(0, 10).join('\n')}${names.length > 10 ? `\n… dan ${names.length - 10} lainnya` : ''}`
 
 export function FileManager({ target, hidden = false }: { target: FmTarget; hidden?: boolean }) {
   const closeFm = useStore((s) => s.closeFm)
@@ -57,14 +66,26 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
   const sidRef = useRef<string | null>(null)
   const labelRef = useRef('')
   const closedRef = useRef(false)
+  const [creds, setCreds] = useState({ username: '', password: '', privateKeyPath: '', passphrase: '', save: true })
+  const [active, setActive] = useState<Side>('remote')
+  const [notice, setNotice] = useState<string | null>(null)
+
+  // Panel server (kanan).
   const [dir, setDir] = useState('/')
   const [entries, setEntries] = useState<SftpEntry[]>([])
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState<string | null>(null)
   const [pathInput, setPathInput] = useState('/')
-  const [dragging, setDragging] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [creds, setCreds] = useState({ username: '', password: '', privateKeyPath: '', passphrase: '', save: true })
+
+  // Panel lokal (kiri).
+  const [ldir, setLdir] = useState('')
+  const [lparent, setLparent] = useState<string | null>(null)
+  const [lentries, setLentries] = useState<LocalEntry[]>([])
+  const [lsel, setLsel] = useState<Set<string>>(new Set())
+  const [lbusy, setLbusy] = useState<string | null>(null)
+  const [lpathInput, setLpathInput] = useState('')
+  const [drives, setDrives] = useState<string[]>([])
+  const [home, setHome] = useState('')
 
   // ---- koneksi ----
   const connect = useCallback(
@@ -96,7 +117,7 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
       setCreds((c) => ({ ...c, password: '', passphrase: '' }))
       labelRef.current = r.data.label
       // Buka folder terakhir; bila sudah tidak ada atau tidak bisa dibaca, kembali ke home.
-      const last = readLastDir(r.data.label)
+      const last = readKey(lastDirKey(r.data.label))
       if (!(last && last !== r.data.home && (await load(r.data.sid, last, true)))) await load(r.data.sid, r.data.home)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -114,10 +135,10 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // ---- daftar berkas ----
+  // ---- daftar berkas server ----
   const load = useCallback(
     // quiet: galat selain sesi habis tidak ditampilkan (dipakai saat mencoba membuka folder terakhir).
-    async (sid: string, path: string, quiet = false): Promise<boolean> => {
+    async (sid: string, path: string, quiet = false, keepSel = false): Promise<boolean> => {
       setBusy('Memuat…')
       const r = await window.api.sftp.list(sid, path)
       setBusy(null)
@@ -128,19 +149,54 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
         } else if (!quiet) showToast(r.message)
         return false
       }
-      if (labelRef.current) writeLastDir(labelRef.current, r.data.path)
+      if (labelRef.current) writeKey(lastDirKey(labelRef.current), r.data.path)
       setDir(r.data.path)
       setPathInput(r.data.path)
       setEntries(r.data.entries)
-      setSel(new Set())
+      setSel((s) => (keepSel ? new Set([...s].filter((n) => r.data.entries.some((e) => e.name === n))) : new Set()))
       return true
     },
     [showToast]
   )
 
+  // ---- daftar berkas lokal ----
+  const loadLocal = useCallback(
+    async (path?: string, quiet = false, keepSel = false): Promise<boolean> => {
+      setLbusy('Memuat…')
+      const r = await window.api.local.list(path)
+      setLbusy(null)
+      if (!r.ok) {
+        if (!quiet) showToast(r.message)
+        return false
+      }
+      writeKey(LOCAL_DIR_KEY, r.data.path)
+      setLdir(r.data.path)
+      setLparent(r.data.parent)
+      setLpathInput(r.data.path)
+      setLentries(r.data.entries)
+      setLsel((s) => (keepSel ? new Set([...s].filter((n) => r.data.entries.some((e) => e.name === n))) : new Set()))
+      return true
+    },
+    [showToast]
+  )
+
+  useEffect(() => {
+    void window.api.local.drives().then((r) => {
+      if (r.ok) {
+        setDrives(r.data.drives)
+        setHome(r.data.home)
+      }
+    })
+    const last = readKey(LOCAL_DIR_KEY)
+    void (async () => {
+      if (!(last && (await loadLocal(last, true)))) await loadLocal()
+    })()
+  }, [loadLocal])
+
   const sid = session?.sid ?? ''
-  const reload = () => load(sid, dir)
-  // Untuk antrean transfer: muat ulang folder yang sedang dibuka setelah hasil edit tersimpan ke server.
+  const reload = () => load(sid, dir, false, true)
+  const reloadLocal = () => loadLocal(ldir, false, true)
+  // Untuk antrean transfer: muat ulang folder server setelah hasil edit tersimpan.
   const reloadRef = useRef(reload)
   reloadRef.current = reload
 
@@ -157,29 +213,17 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
 
   // ---- seleksi ----
   const byName = useMemo(() => new Map(entries.map((e) => [e.name, e])), [entries])
+  const lbyName = useMemo(() => new Map(lentries.map((e) => [e.name, e])), [lentries])
   const selected = useMemo(() => [...sel].map((n) => byName.get(n)).filter((e): e is SftpEntry => !!e), [sel, byName])
-  const one = selected.length === 1 ? selected[0] : null
+  const lselected = useMemo(() => [...lsel].map((n) => lbyName.get(n)).filter((e): e is LocalEntry => !!e), [lsel, lbyName])
+  const one = selected.length === 1 ? selected[0]! : null
+  const lone = lselected.length === 1 ? lselected[0]! : null
 
-  const clickRow = (e: MouseEvent, name: string) =>
-    setSel((s) => {
-      const n = new Set(e.ctrlKey || e.metaKey ? s : [])
-      if (e.ctrlKey || e.metaKey) {
-        if (n.has(name)) n.delete(name)
-        else n.add(name)
-      } else n.add(name)
-      return n
-    })
-
-  const open = (en: SftpEntry) => {
-    if (en.dir) void load(sid, joinPath(dir, en.name))
-    else void edit(en)
-  }
-
-  // ---- aksi ----
-  const run = async (label: string, fn: () => Promise<{ ok: true } | { ok: false; message: string }>, okMsg?: string) => {
-    setBusy(label)
+  // ---- aksi umum ----
+  const run = async (label: string, fn: () => Promise<{ ok: true } | { ok: false; message: string }>, okMsg?: string, local = false) => {
+    ;(local ? setLbusy : setBusy)(label)
     const r = await fn()
-    setBusy(null)
+    ;(local ? setLbusy : setBusy)(null)
     if (!r.ok) {
       showToast(r.message)
       return false
@@ -188,27 +232,62 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
     return true
   }
 
-  const newFolder = async () => {
-    const name = (await askText('Nama folder baru', '', 'Buat'))?.trim()
-    if (name && (await run('Membuat folder…', () => window.api.sftp.mkdir(sid, joinPath(dir, name))))) await reload()
+  const report = (what: string, r: TransferSummary) => {
+    if (r.done.length) showToast(`${r.done.length} berkas ${what}`)
+    else if (!r.failed.length) showToast(`Tidak ada berkas yang ${what}`)
+    if (r.failed.length) setNotice(`Gagal ${what}: ${r.failed.map((f) => `${f.name} (${f.error})`).join('; ')}`)
   }
 
-  const newFile = async () => {
-    const name = (await askText('Nama berkas baru', '', 'Buat'))?.trim()
-    if (name && (await run('Membuat berkas…', () => window.api.sftp.touch(sid, joinPath(dir, name))))) await reload()
+  // ---- transfer ----
+  const uploadPaths = async (paths: string[]) => {
+    if (!sid || paths.length === 0) return
+    const clash = paths.map((p) => p.split(/[\\/]/).pop() ?? p).filter((n) => byName.has(n))
+    if (clash.length && !window.confirm(`Sudah ada di server dan akan ditimpa:\n\n${listOf(clash)}\n\nLanjutkan?`)) return
+    setNotice(null)
+    const to = dir
+    const r = await window.api.sftp.upload(sid, to, paths)
+    if (!r.ok) return showToast(r.message)
+    report('diunggah', r.data)
+    await load(sid, to, true, true)
   }
 
-  const rename = async () => {
-    if (!one) return
-    const name = (await askText(`Ganti nama "${one.name}"`, one.name, 'Ganti'))?.trim()
-    if (!name || name === one.name) return
-    if (byName.has(name) && !window.confirm(`"${name}" sudah ada. Rename gagal bila tujuan sudah ada. Lanjutkan mencoba?`)) return
-    if (await run('Mengganti nama…', () => window.api.sftp.rename(sid, joinPath(dir, one.name), joinPath(dir, name)))) await reload()
+  const uploadNames = (names: string[]) => uploadPaths(names.map((n) => joinLocal(ldir, n)))
+
+  const downloadNames = async (names: string[]) => {
+    if (!sid || names.length === 0 || !ldir) return
+    const clash = names.filter((n) => lbyName.has(n))
+    if (clash.length && !window.confirm(`Sudah ada di ${ldir} dan akan ditimpa:\n\n${listOf(clash)}\n\nLanjutkan?`)) return
+    setNotice(null)
+    const to = ldir
+    const r = await window.api.sftp.downloadTo(
+      sid,
+      names.map((n) => joinPath(dir, n)),
+      to
+    )
+    if (!r.ok) return showToast(r.message)
+    report('diunduh', r.data)
+    await loadLocal(to, true, true)
+  }
+
+  const transfer = () => (active === 'local' ? void uploadNames([...lsel]) : void downloadNames([...sel]))
+
+  // ---- aksi server ----
+  const openRemote = (en: PaneEntry) => {
+    if (en.dir) void load(sid, joinPath(dir, en.name))
+    else void edit(en)
+  }
+
+  const edit = async (en: PaneEntry | null = one) => {
+    if (!en || en.dir) return
+    setBusy('Membuka di VS Code…')
+    const r = await window.api.sftp.edit(sid, joinPath(dir, en.name))
+    setBusy(null)
+    showToast(r.ok ? 'Dibuka di VS Code. Setiap simpan diunggah otomatis.' : r.message)
   }
 
   const chmod = async () => {
     if (selected.length === 0) return
-    const mode = (await askText(`Mode (oktal) untuk ${selected.length === 1 ? `"${selected[0].name}"` : `${selected.length} item`}`, selected[0].mode.slice(-3), 'Terapkan'))?.trim()
+    const mode = (await askText(`Mode (oktal) untuk ${selected.length === 1 ? `"${selected[0]!.name}"` : `${selected.length} item`}`, selected[0]!.mode.slice(-3), 'Terapkan'))?.trim()
     if (!mode) return
     let ok = true
     for (const en of selected) ok = (await run('Mengubah izin…', () => window.api.sftp.chmod(sid, joinPath(dir, en.name), mode))) && ok
@@ -216,10 +295,10 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
     await reload()
   }
 
-  // Format "owner:grup"; salah satu boleh dikosongkan (mis. ":www-data" hanya mengubah grup). Nama dikenali dari daftar; selain itu pakai angka (uid/gid).
+  // Format "owner:grup"; salah satu boleh dikosongkan (mis. ":www-data" hanya mengubah grup).
   const chown = async () => {
     if (selected.length === 0) return
-    const first = selected[0]
+    const first = selected[0]!
     const text = (
       await askText(`Owner:grup untuk ${selected.length === 1 ? `"${first.name}"` : `${selected.length} item`} (mis. www-data:www-data)`, `${first.owner}:${first.group}`, 'Terapkan')
     )?.trim()
@@ -228,7 +307,6 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
     if (rest.length > 0) return void showToast('Format: owner:grup')
     let ok = true
     for (const en of selected) {
-      // Bagian yang sama dengan nilai sekarang tidak dikirim, agar tidak memicu penolakan yang tidak perlu.
       const owner = o.trim() === en.owner ? '' : o.trim()
       const group = g.trim() === en.group ? '' : g.trim()
       if (owner === '' && group === '') continue
@@ -238,60 +316,101 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
     await reload()
   }
 
-  const remove = async () => {
-    if (selected.length === 0) return
-    const names = selected.map((e) => e.name)
-    const label = names.length === 1 ? `"${names[0]}"` : `${names.length} item`
-    const hasDir = selected.some((e) => e.dir)
-    if (!window.confirm(`Hapus ${label}${hasDir ? ' beserta seluruh isinya' : ''} dari server?\n\nTindakan ini tidak bisa dibatalkan.`)) return
-    if (await run('Menghapus…', () => window.api.sftp.remove(sid, names.map((n) => joinPath(dir, n))), 'Dihapus')) await reload()
-    else await reload()
+  const newFile = async () => {
+    const name = (await askText('Nama berkas baru di server', '', 'Buat'))?.trim()
+    if (name && (await run('Membuat berkas…', () => window.api.sftp.touch(sid, joinPath(dir, name))))) await reload()
   }
 
-  const download = async () => {
-    if (!one || one.dir) return
-    setBusy('Mengunduh…')
-    const r = await window.api.sftp.download(sid, joinPath(dir, one.name))
-    setBusy(null)
+  // ---- aksi lokal ----
+  const openLocal = async (en: PaneEntry) => {
+    if (en.dir) return void loadLocal(joinLocal(ldir, en.name))
+    const r = await window.api.local.open(joinLocal(ldir, en.name))
     if (!r.ok) showToast(r.message)
-    else if (r.data.saved) showToast(`Tersimpan: ${r.data.path}`)
   }
 
-  const edit = async (en: SftpEntry | null = one) => {
-    if (!en || en.dir) return
-    setBusy('Membuka di VS Code…')
-    const r = await window.api.sftp.edit(sid, joinPath(dir, en.name))
-    setBusy(null)
-    showToast(r.ok ? 'Dibuka di VS Code. Setiap simpan diunggah otomatis.' : r.message)
+  // ---- aksi untuk panel aktif ----
+  const newFolder = async () => {
+    const where = active === 'local' ? 'lokal' : 'server'
+    const name = (await askText(`Nama folder baru (${where})`, '', 'Buat'))?.trim()
+    if (!name) return
+    if (active === 'local') {
+      if (await run('Membuat folder…', () => window.api.local.mkdir(joinLocal(ldir, name)), undefined, true)) await reloadLocal()
+    } else if (await run('Membuat folder…', () => window.api.sftp.mkdir(sid, joinPath(dir, name)))) await reload()
   }
 
-  const upload = async (paths?: string[]) => {
-    if (paths) {
-      const clash = paths.map(baseName).filter((n) => byName.has(n))
-      if (clash.length && !window.confirm(`Berkas berikut sudah ada dan akan ditimpa:\n\n${clash.slice(0, 10).join('\n')}${clash.length > 10 ? '\n…' : ''}\n\nLanjutkan?`)) return
+  const rename = async () => {
+    const en = active === 'local' ? lone : one
+    if (!en) return
+    const name = (await askText(`Ganti nama "${en.name}"`, en.name, 'Ganti'))?.trim()
+    if (!name || name === en.name) return
+    if (active === 'local') {
+      if (await run('Mengganti nama…', () => window.api.local.rename(joinLocal(ldir, en.name), name), undefined, true)) await reloadLocal()
+      return
     }
-    setBusy('Mengunggah…')
-    setNotice(null)
-    const r = await window.api.sftp.upload(sid, dir, paths)
-    setBusy(null)
-    if (!r.ok) return showToast(r.message)
-    const { done, failed } = r.data
-    if (done.length) showToast(`${done.length} berkas diunggah`)
-    if (failed.length) setNotice(`Gagal: ${failed.map((f) => `${f.name} (${f.error})`).join('; ')}`)
-    if (done.length || failed.length) await reload()
+    if (byName.has(name) && !window.confirm(`"${name}" sudah ada. Rename gagal bila tujuan sudah ada. Lanjutkan mencoba?`)) return
+    if (await run('Mengganti nama…', () => window.api.sftp.rename(sid, joinPath(dir, en.name), joinPath(dir, name)))) await reload()
   }
 
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault()
-    setDragging(false)
-    if (phase !== 'ready' || busy) return
-    const paths = [...e.dataTransfer.files].map((f) => window.api.files.pathFor(f)).filter(Boolean)
-    if (paths.length) void upload(paths)
+  const remove = async () => {
+    const list = active === 'local' ? lselected : selected
+    if (list.length === 0) return
+    const names = list.map((e) => e.name)
+    const label = names.length === 1 ? `"${names[0]}"` : `${names.length} item`
+    const hasDir = list.some((e) => e.dir)
+    if (active === 'local') {
+      if (!window.confirm(`Pindahkan ${label}${hasDir ? ' beserta isinya' : ''} ke Recycle Bin?`)) return
+      await run('Menghapus…', () => window.api.local.trash(names.map((n) => joinLocal(ldir, n))), 'Dipindahkan ke Recycle Bin', true)
+      return void reloadLocal()
+    }
+    if (!window.confirm(`Hapus ${label}${hasDir ? ' beserta seluruh isinya' : ''} dari server?\n\nTindakan ini tidak bisa dibatalkan.`)) return
+    await run('Menghapus…', () => window.api.sftp.remove(sid, names.map((n) => joinPath(dir, n))), 'Dihapus')
+    await reload()
   }
 
-  const goPath = (e: FormEvent) => {
-    e.preventDefault()
-    if (pathInput.trim()) void load(sid, pathInput.trim())
+  // Pintasan ala WinSCP: Enter buka, Backspace naik, F5 transfer, F2 ganti nama, F7 folder baru, Delete/F8 hapus, Ctrl+A pilih semua,
+  // Ctrl+R muat ulang, Tab pindah panel.
+  const onKey = (side: Side) => (e: KeyboardEvent) => {
+    const local = side === 'local'
+    const list = local ? lentries : entries
+    const selection = local ? lsel : sel
+    const k = e.key
+    const stop = () => {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    if (k === 'Tab') {
+      stop()
+      setActive(local ? 'remote' : 'local')
+      document.querySelector<HTMLElement>(`.fm2-pane:nth-child(${local ? 2 : 1}) .fm2-table`)?.focus()
+    } else if (k === 'Enter') {
+      const en = list.find((x) => selection.has(x.name))
+      if (!en) return
+      stop()
+      if (local) void openLocal(en)
+      else openRemote(en)
+    } else if (k === 'Backspace') {
+      stop()
+      if (local) void (lparent && loadLocal(lparent))
+      else if (dir !== '/') void load(sid, parentPath(dir))
+    } else if (k === 'F5') {
+      stop()
+      transfer()
+    } else if (k === 'F2') {
+      stop()
+      void rename()
+    } else if (k === 'F7') {
+      stop()
+      void newFolder()
+    } else if (k === 'Delete' || k === 'F8') {
+      stop()
+      void remove()
+    } else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'a') {
+      stop()
+      ;(local ? setLsel : setSel)(new Set(list.map((x) => x.name)))
+    } else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'r') {
+      stop()
+      void (local ? reloadLocal() : reload())
+    }
   }
 
   const forgetAndRetry = async () => {
@@ -300,20 +419,15 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
     void connect(false)
   }
 
+  const isLocal = active === 'local'
+  const actSel = isLocal ? lselected : selected
+  const actOne = isLocal ? lone : one
+  const driveOf = (p: string) => (/^[a-z]:/i.test(p) ? `${p.slice(0, 2).toUpperCase()}\\` : '')
+
   // ---- tampilan ----
   return (
     <div className={`overlay task-overlay ${hidden ? 'parked' : ''}`} role="dialog" aria-modal="true" aria-label="File manager" aria-hidden={hidden || undefined}>
-      <div
-        className={`modal fm ${dragging ? 'dragging' : ''}`}
-        onDragOver={(e) => {
-          if (phase === 'ready') {
-            e.preventDefault()
-            setDragging(true)
-          }
-        }}
-        onDragLeave={(e) => e.currentTarget === e.target && setDragging(false)}
-        onDrop={onDrop}
-      >
+      <div className="modal fm fm2">
         <div className="actions">
           <h2 className="with-icon">
             <FolderOpen /> {target.label}
@@ -367,104 +481,130 @@ export function FileManager({ target, hidden = false }: { target: FmTarget; hidd
 
         {phase === 'ready' && (
           <>
-            <form className="actions pathbar" onSubmit={goPath}>
-              <button type="button" onClick={() => void load(sid, parentPath(dir))} disabled={dir === '/'} title="Naik satu folder" aria-label="Naik satu folder">
-                <ArrowUp />
-              </button>
-              <button type="button" onClick={() => void reload()} title="Muat ulang" aria-label="Muat ulang">
-                <RefreshCw />
-              </button>
-              <input className="search" value={pathInput} onChange={(e) => setPathInput(e.target.value)} aria-label="Path" spellCheck={false} />
-              <button type="submit">Buka</button>
-            </form>
-            <div className="fm-locbar">
-              <nav className="crumbs" aria-label="Lokasi">
-                {breadcrumbs(dir).map((c, i) => (
-                  <button key={c.path} className="link-btn" onClick={() => void load(sid, c.path)}>
-                    {i === 0 ? '/' : c.label}
-                  </button>
-                ))}
-              </nav>
-              <span className="muted small fm-count" role="status">
-                {busy ?? `${entries.length} item${selected.length ? `, ${selected.length} dipilih` : ''}`}
-              </span>
-            </div>
-
             <div className="actions fm-tools">
-              <button onClick={() => void newFolder()}>
+              <button onClick={() => void uploadNames([...lsel])} disabled={lsel.size === 0} title="Unggah pilihan panel lokal ke folder server (F5 di panel lokal)">
+                Unggah <ArrowRight />
+              </button>
+              <button onClick={() => void downloadNames([...sel])} disabled={sel.size === 0} title="Unduh pilihan panel server ke folder lokal (F5 di panel server)">
+                <ArrowLeft /> Unduh
+              </button>
+              <span className="fm-sep" />
+              <span className="fm-active muted small">
+                {isLocal ? <Monitor /> : <Server />} {isLocal ? 'Lokal' : 'Server'}:
+              </span>
+              <button onClick={() => void newFolder()} title="Folder baru (F7)">
                 <FolderPlus /> Folder
               </button>
-              <button onClick={() => void newFile()}>
-                <FilePlus /> Berkas
-              </button>
-              <button onClick={() => void upload()}>
-                <Upload /> Unggah
-              </button>
-              <button onClick={() => void download()} disabled={!one || one.dir}>
-                <Download /> Unduh
-              </button>
-              <button onClick={() => void edit()} disabled={!one || one.dir} title="Buka di VS Code; setiap simpan diunggah otomatis">
-                <SquarePen /> Edit
-              </button>
-              <button onClick={() => void rename()} disabled={!one}>
+              {!isLocal && (
+                <button onClick={() => void newFile()}>
+                  <FilePlus /> Berkas
+                </button>
+              )}
+              {isLocal ? (
+                <button onClick={() => lone && void openLocal(lone)} disabled={!lone || lone.dir} title="Buka dengan aplikasi bawaan Windows">
+                  <ExternalLink /> Buka
+                </button>
+              ) : (
+                <button onClick={() => void edit()} disabled={!one || one.dir} title="Buka di VS Code; setiap simpan diunggah otomatis">
+                  <SquarePen /> Edit
+                </button>
+              )}
+              <button onClick={() => void rename()} disabled={!actOne} title="Ganti nama (F2)">
                 <TextCursorInput /> Ganti nama
               </button>
-              <button onClick={() => void chmod()} disabled={selected.length === 0}>
-                <Shield /> chmod
-              </button>
-              <button onClick={() => void chown()} disabled={selected.length === 0} title="Ubah owner dan grup (biasanya butuh hak root)">
-                <UserCog /> Owner
-              </button>
-              <button onClick={() => void remove()} disabled={selected.length === 0}>
+              {!isLocal && (
+                <>
+                  <button onClick={() => void chmod()} disabled={selected.length === 0}>
+                    <Shield /> chmod
+                  </button>
+                  <button onClick={() => void chown()} disabled={selected.length === 0} title="Ubah owner dan grup (biasanya butuh hak root)">
+                    <UserCog /> Owner
+                  </button>
+                </>
+              )}
+              <button onClick={() => void remove()} disabled={actSel.length === 0} title={isLocal ? 'Pindahkan ke Recycle Bin (Delete)' : 'Hapus dari server (Delete)'}>
                 <Trash2 /> Hapus
               </button>
             </div>
 
             {notice && (
-              <div className="notice err" role="alert">
-                {notice}
+              <div className="notice err fm-notice" role="alert">
+                <span>{notice}</span>
+                <button className="link-btn" onClick={() => setNotice(null)}>
+                  Tutup
+                </button>
               </div>
             )}
 
-            <div className="table-wrap fm-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Nama</th>
-                    <th>Ukuran</th>
-                    <th>Diubah</th>
-                    <th>Izin</th>
-                    <th>Owner</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entries.map((en) => (
-                    <tr key={en.name} className={sel.has(en.name) ? 'selected' : ''} onClick={(e) => clickRow(e, en.name)} onDoubleClick={() => open(en)}>
-                      <td>
-                        <span className="with-icon">
-                          {en.dir ? <Folder className="ico-dir" /> : en.link ? <Link2 /> : <File />} {en.name}
-                        </span>
-                      </td>
-                      <td className="muted">{en.dir ? '' : fmtSize(en.size)}</td>
-                      <td className="muted">{fmtDate(en.mtime)}</td>
-                      <td className="mono muted">{en.mode}</td>
-                      <td className="muted" title={`uid ${en.uid} · gid ${en.gid}`}>
-                        {en.owner}:{en.group}
-                      </td>
-                    </tr>
-                  ))}
-                  {entries.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="muted center-cell">
-                        Folder kosong. Seret berkas ke sini untuk mengunggah.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+            <div className="fm2-panes">
+              <FilePane
+                side="local"
+                title={
+                  <span className="fm2-who">
+                    <Monitor /> Lokal
+                  </span>
+                }
+                active={isLocal}
+                path={ldir}
+                pathInput={lpathInput}
+                canUp={lparent !== null}
+                entries={lentries}
+                sel={lsel}
+                busy={lbusy}
+                lead={
+                  drives.length > 1 ? (
+                    <label className="fm2-drive" title="Drive">
+                      <HardDrive />
+                      <select value={driveOf(ldir)} onChange={(e) => void loadLocal(e.target.value)} aria-label="Drive">
+                        {!drives.includes(driveOf(ldir)) && <option value={driveOf(ldir)}>{driveOf(ldir) || '-'}</option>}
+                        {drives.map((d) => (
+                          <option key={d} value={d}>
+                            {d.slice(0, 2)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null
+                }
+                onFocus={() => setActive('local')}
+                onSel={setLsel}
+                onOpen={(en) => void openLocal(en)}
+                onUp={() => void (lparent && loadLocal(lparent))}
+                onHome={() => void loadLocal(home || undefined)}
+                onReload={() => void reloadLocal()}
+                onPathInput={setLpathInput}
+                onPathSubmit={(v) => void loadLocal(v)}
+                onKey={onKey('local')}
+                onDropFrom={(_from, names) => void downloadNames(names)}
+              />
+              <FilePane
+                side="remote"
+                title={
+                  <span className="fm2-who">
+                    <Server /> Server
+                  </span>
+                }
+                active={!isLocal}
+                path={dir}
+                pathInput={pathInput}
+                canUp={dir !== '/'}
+                entries={entries}
+                sel={sel}
+                busy={busy}
+                onFocus={() => setActive('remote')}
+                onSel={setSel}
+                onOpen={openRemote}
+                onUp={() => void load(sid, parentPath(dir))}
+                onHome={() => void (session && load(sid, session.home))}
+                onReload={() => void reload()}
+                onPathInput={setPathInput}
+                onPathSubmit={(v) => void load(sid, v)}
+                onKey={onKey('remote')}
+                onDropFrom={(_from, names) => void uploadNames(names)}
+                onDropFiles={(paths) => void uploadPaths(paths)}
+              />
             </div>
             <TransferQueue sid={sid} onSaved={() => void reloadRef.current()} />
-            {dragging && <div className="drop-hint">Lepas untuk mengunggah ke {dir}</div>}
           </>
         )}
       </div>

@@ -4,6 +4,19 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.15 · 2026-12-08
+
+- **File manager dua panel seperti WinSCP:** kiri folder lokal, kanan folder server, dengan antrean transfer di bawah.
+- Transfer **berkas dan folder (beserta isinya)** dua arah lewat tombol **Unggah →** / **← Unduh**, tombol F5, atau seret
+  baris dari satu panel ke panel lain (juga seret berkas dari Explorer ke panel server). Konfirmasi bila nama sudah ada di
+  tujuan; transfer berjalan di belakang dan panel tujuan dimuat ulang saat selesai.
+- Panel lokal: pilihan drive, naik folder, home, muat ulang, isian path, buat folder, ganti nama, buka berkas dengan
+  aplikasi bawaan (berkas program/skrip ditolak), dan hapus ke **Recycle Bin**.
+- Kolom bisa diurutkan, pilih dengan Ctrl/Shift+klik, status ukuran terpilih di bawah tiap panel, folder lokal terakhir
+  diingat.
+- Pintasan: Enter buka, Backspace naik, F5 transfer, F2 ganti nama, F7 folder baru, Delete/F8 hapus, Ctrl+A pilih semua,
+  Ctrl+R muat ulang, Tab pindah panel.
+
 ## 2.1.14 · 2026-12-08
 
 - **Related issues dan Subtasks** di detail task kini tampil sebagai kartu: tracker, nomor (dengan salin tautan), dan status

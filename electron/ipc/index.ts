@@ -1,4 +1,4 @@
-import { BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { writeFileSync } from 'node:fs'
 import type { HostProbe, RedmineSettings, RedmineSettingsInput, RedmineUpdate, Result, SettingsInput, SftpConnectReq, VaultPatch } from '../../shared/types'
 import * as N from '../services/notesService'
@@ -8,6 +8,7 @@ import * as R from '../services/redmineService'
 import * as SR from '../services/slaReportService'
 import type { ReportRequest } from '../../shared/slaReport'
 import * as SF from '../services/sftpService'
+import * as LF from '../services/localFs'
 import * as T from '../services/terminalService'
 import * as V from '../services/vaultService'
 import { AppError } from '../services/errors'
@@ -100,6 +101,15 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void, befo
   handle('sftp:chmod', async (_e, sid: string, path: string, mode: string) => (V.touch(), await SF.manager.chmod(sid, path, mode), true as const))
   handle('sftp:download', (e, sid: string, remote: string) => (V.touch(), SF.download(win(e), sid, remote)))
   handle('sftp:upload', (e, sid: string, dir: string, paths?: string[]) => (V.touch(), SF.upload(win(e), sid, dir, paths)))
+  handle('sftp:downloadTo', (_e, sid: string, remotes: string[], localDir: string) => (V.touch(), SF.manager.downloadTo(sid, remotes, localDir)))
+
+  // Panel lokal file manager.
+  handle('local:list', (_e, path?: string) => LF.list(path))
+  handle('local:drives', () => ({ drives: LF.drives(), home: LF.home() }))
+  handle('local:mkdir', async (_e, path: string) => (await LF.mkdir(path), true as const))
+  handle('local:rename', async (_e, from: string, name: string) => (await LF.rename(from, name), true as const))
+  handle('local:trash', async (_e, paths: string[]) => (await LF.trash(paths, (p) => shell.trashItem(p)), true as const))
+  handle('local:open', async (_e, path: string) => (await LF.open(path, (p) => shell.openPath(p)), true as const))
   handle('sftp:edit', async (_e, sid: string, path: string) => (V.touch(), await SF.manager.edit(sid, path), true as const))
   handle('sftp:events', (_e, sid: string) => SF.manager.events(sid))
   handle('sftp:transfers', (_e, sid: string) => SF.manager.transfers(sid))

@@ -1,0 +1,262 @@
+// Satu panel file manager dua panel (seperti WinSCP): kiri = folder lokal, kanan = server.
+// Panel ini hanya menampilkan dan memilih; semua aksi (buka, transfer, hapus, ...) ditangani FileManager.
+import { ArrowDown, ArrowUp, CornerLeftUp, File, Folder, Home, Link2, RefreshCw } from 'lucide-react'
+import { useMemo, useState, type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { fmtSize } from '../lib/paths'
+
+export type Side = 'local' | 'remote'
+
+export interface PaneEntry {
+  name: string
+  dir: boolean
+  link: boolean
+  size: number
+  mtime: number
+  // Hanya server.
+  mode?: string
+  owner?: string
+  group?: string
+  uid?: number
+  gid?: number
+}
+
+type SortKey = 'name' | 'size' | 'type' | 'mtime' | 'mode' | 'owner'
+
+// Format tanggal seperti WinSCP: 07/12/2026 14:33:21.
+const fmtStamp = (ms: number) => {
+  if (!ms) return ''
+  const d = new Date(ms)
+  const z = (x: number) => String(x).padStart(2, '0')
+  return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`
+}
+
+const typeOf = (e: PaneEntry) => {
+  if (e.dir) return 'Folder'
+  const m = /\.([^.]+)$/.exec(e.name)
+  return m ? `Berkas ${m[1]!.toUpperCase()}` : 'Berkas'
+}
+
+// MIME untuk seret antarpanel.
+export const DRAG_MIME = 'application/x-dashboard-fm'
+
+export interface PaneProps {
+  side: Side
+  title: ReactNode
+  active: boolean
+  path: string
+  pathInput: string
+  canUp: boolean
+  entries: PaneEntry[]
+  sel: Set<string>
+  busy: string | null
+  // Elemen tambahan di kiri baris path (mis. pilihan drive).
+  lead?: ReactNode
+  onFocus: () => void
+  onSel: (next: Set<string>) => void
+  onOpen: (e: PaneEntry) => void
+  onUp: () => void
+  onHome: () => void
+  onReload: () => void
+  onPathInput: (v: string) => void
+  onPathSubmit: (v: string) => void
+  onKey: (e: KeyboardEvent) => void
+  // Seret dari panel lain (nama-nama di panel asal) atau dari Explorer (path lokal).
+  onDropFrom: (from: Side, names: string[]) => void
+  onDropFiles?: (paths: string[]) => void
+}
+
+export function FilePane(p: PaneProps) {
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false })
+  const [anchor, setAnchor] = useState<string | null>(null)
+  const [dropping, setDropping] = useState(false)
+
+  const rows = useMemo(() => {
+    const val = (e: PaneEntry): string | number => {
+      switch (sort.key) {
+        case 'size':
+          return e.size
+        case 'mtime':
+          return e.mtime
+        case 'type':
+          return typeOf(e)
+        case 'mode':
+          return e.mode ?? ''
+        case 'owner':
+          return e.owner ?? ''
+        default:
+          return e.name
+      }
+    }
+    const list = [...p.entries]
+    list.sort((a, b) => {
+      if (a.dir !== b.dir) return a.dir ? -1 : 1
+      const x = val(a)
+      const y = val(b)
+      const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' })
+      return (sort.desc ? -c : c) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+    })
+    return list
+  }, [p.entries, sort])
+
+  const total = p.entries.reduce((n, e) => n + (e.dir ? 0 : e.size), 0)
+  const selSize = p.entries.reduce((n, e) => n + (p.sel.has(e.name) && !e.dir ? e.size : 0), 0)
+
+  const click = (e: MouseEvent, name: string) => {
+    p.onFocus()
+    if (e.shiftKey && anchor) {
+      const names = rows.map((r) => r.name)
+      const [a, b] = [names.indexOf(anchor), names.indexOf(name)].sort((x, y) => x - y)
+      if (a >= 0 && b >= 0) return p.onSel(new Set([...(e.ctrlKey ? p.sel : []), ...names.slice(a, b + 1)]))
+    }
+    setAnchor(name)
+    if (e.ctrlKey || e.metaKey) {
+      const n = new Set(p.sel)
+      if (n.has(name)) n.delete(name)
+      else n.add(name)
+      p.onSel(n)
+    } else p.onSel(new Set([name]))
+  }
+
+  const head = (key: SortKey, label: string, cls = '') => (
+    <th className={cls} onClick={() => setSort((s) => ({ key, desc: s.key === key ? !s.desc : false }))} aria-sort={sort.key === key ? (sort.desc ? 'descending' : 'ascending') : undefined}>
+      <span className="fm2-th">
+        {label}
+        {sort.key === key && (sort.desc ? <ArrowDown /> : <ArrowUp />)}
+      </span>
+    </th>
+  )
+
+  const onDragStart = (e: DragEvent, name: string) => {
+    const names = p.sel.has(name) ? [...p.sel] : [name]
+    if (!p.sel.has(name)) p.onSel(new Set([name]))
+    e.dataTransfer.setData(DRAG_MIME, JSON.stringify({ side: p.side, names }))
+    e.dataTransfer.effectAllowed = 'copy'
+  }
+
+  const accepts = (e: DragEvent) => {
+    const t = e.dataTransfer.types
+    // Dari panel lain, atau berkas dari Explorer (hanya ke panel server).
+    return t.includes(DRAG_MIME) || (t.includes('Files') && !!p.onDropFiles)
+  }
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault()
+    setDropping(false)
+    const raw = e.dataTransfer.getData(DRAG_MIME)
+    if (raw) {
+      try {
+        const d = JSON.parse(raw) as { side: Side; names: string[] }
+        if (d.side !== p.side && Array.isArray(d.names) && d.names.length) p.onDropFrom(d.side, d.names)
+      } catch {
+        /* data seret tidak dikenal */
+      }
+      return
+    }
+    if (p.onDropFiles) {
+      const paths = [...e.dataTransfer.files].map((f) => window.api.files.pathFor(f)).filter(Boolean)
+      if (paths.length) p.onDropFiles(paths)
+    }
+  }
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (p.pathInput.trim()) p.onPathSubmit(p.pathInput.trim())
+  }
+
+  const remote = p.side === 'remote'
+  const cols = remote ? 5 : 4
+
+  return (
+    <section
+      className={`fm2-pane ${p.active ? 'active' : ''} ${dropping ? 'dropping' : ''}`}
+      onMouseDown={p.onFocus}
+      onDragOver={(e) => {
+        if (!accepts(e)) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+        setDropping(true)
+      }}
+      onDragLeave={(e) => e.currentTarget === e.target && setDropping(false)}
+      onDrop={onDrop}
+    >
+      <div className="fm2-title">
+        {p.title}
+        <span className="fm2-count muted">{p.entries.length} item</span>
+      </div>
+      <form className="fm2-pathbar" onSubmit={submit}>
+        {p.lead}
+        <button type="button" className="icon-only" onClick={p.onUp} disabled={!p.canUp} title="Naik satu folder (Backspace)" aria-label="Naik satu folder">
+          <CornerLeftUp />
+        </button>
+        <button type="button" className="icon-only" onClick={p.onHome} title="Folder home" aria-label="Folder home">
+          <Home />
+        </button>
+        <button type="button" className="icon-only" onClick={p.onReload} title="Muat ulang (Ctrl+R)" aria-label="Muat ulang">
+          <RefreshCw />
+        </button>
+        <input className="mono" value={p.pathInput} onChange={(e) => p.onPathInput(e.target.value)} aria-label={`Path ${remote ? 'server' : 'lokal'}`} spellCheck={false} />
+      </form>
+      <div className="fm2-table" tabIndex={0} onKeyDown={p.onKey} onFocus={p.onFocus} aria-label={remote ? 'Daftar berkas server' : 'Daftar berkas lokal'}>
+        <table>
+          <thead>
+            <tr>
+              {head('name', 'Nama', 'fm2-name')}
+              {head('size', 'Ukuran', 'num')}
+              {remote ? null : head('type', 'Jenis')}
+              {head('mtime', 'Diubah')}
+              {remote && head('mode', 'Izin')}
+              {remote && head('owner', 'Owner')}
+            </tr>
+          </thead>
+          <tbody>
+            {p.canUp && (
+              <tr onDoubleClick={p.onUp} onClick={() => p.onSel(new Set())}>
+                <td colSpan={cols}>
+                  <span className="fm2-cell">
+                    <CornerLeftUp className="ico-dir" /> ..
+                  </span>
+                </td>
+              </tr>
+            )}
+            {rows.map((en) => (
+              <tr
+                key={en.name}
+                className={p.sel.has(en.name) ? 'selected' : ''}
+                onClick={(e) => click(e, en.name)}
+                onDoubleClick={() => p.onOpen(en)}
+                draggable
+                onDragStart={(e) => onDragStart(e, en.name)}
+              >
+                <td className="fm2-name">
+                  <span className="fm2-cell" title={en.name}>
+                    {en.dir ? <Folder className="ico-dir" /> : en.link ? <Link2 /> : <File />}
+                    <span className="fm2-label">{en.name}</span>
+                  </span>
+                </td>
+                <td className="num muted">{en.dir ? '' : fmtSize(en.size)}</td>
+                {!remote && <td className="muted">{typeOf(en)}</td>}
+                <td className="muted nowrap">{fmtStamp(en.mtime)}</td>
+                {remote && <td className="mono muted">{en.mode}</td>}
+                {remote && (
+                  <td className="muted nowrap" title={`uid ${en.uid} · gid ${en.gid}`}>
+                    {en.owner}:{en.group}
+                  </td>
+                )}
+              </tr>
+            ))}
+            {p.entries.length === 0 && (
+              <tr>
+                <td colSpan={cols} className="muted center-cell">
+                  Folder kosong.{remote ? ' Seret berkas ke sini untuk mengunggah.' : ''}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="fm2-status muted small" role="status">
+        {p.busy ?? `${fmtSize(selSize)} dari ${fmtSize(total)} · ${p.sel.size} dari ${p.entries.length} dipilih`}
+      </div>
+    </section>
+  )
+}

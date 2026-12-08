@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { createReadStream, createWriteStream, mkdirSync, rmSync, statSync, unwatchFile, watchFile } from 'node:fs'
-import { basename, dirname, join, posix } from 'node:path'
+import { createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync, unwatchFile, watchFile } from 'node:fs'
+import { basename, dirname, isAbsolute, join, posix } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { Client, SFTPWrapper } from 'ssh2'
 import type { Readable } from 'node:stream'
 import type { SftpEntry, SftpEvent, SftpListing, SftpSession, SftpTransfer, SftpTransferOp, TransferSummary } from '../../shared/types'
 import { AppError } from './errors'
+import { BAD_WIN_NAME } from './localFs'
 import { connectSsh, type ConnectOpts, type KnownHostsStore } from './ssh'
 
 const MAX_EDIT_BYTES = 100 * 1024 * 1024
@@ -17,6 +18,8 @@ const MAX_EDITS = 50
 const MAX_EVENTS = 100
 // Batas panjang path lokal (Windows MAX_PATH 260) sebelum memakai folder pendek ber-hash.
 const MAX_LOCAL_PATH = 240
+// Batas jumlah berkas satu kali transfer folder (unggah/unduh).
+const MAX_TREE_FILES = 5000
 const UNSAFE_LOCAL = /["&|<>^%]/
 
 export interface SftpDeps {
@@ -353,32 +356,123 @@ export class SftpManager {
     })
   }
 
-  // Berkas saja; folder dilewati dengan keterangan. Hasil per berkas (satu gagal tidak menghentikan yang lain).
+  // Berkas dan folder (rekursif). Hasil per berkas: satu gagal tidak menghentikan yang lain.
   upload(sid: string, remoteDir: string, localPaths: string[]): Promise<TransferSummary> {
     return guard(async () => {
       const session = this.get(sid)
       const { sftp } = session
       const dir = cleanPath(remoteDir)
       const summary: TransferSummary = { done: [], failed: [] }
-      // Semua berkas masuk antrean dulu (menunggu = berjalan dengan 0 byte), lalu diunggah satu per satu.
-      const queued = (Array.isArray(localPaths) ? localPaths : []).map((raw) => {
-        const local = String(raw)
-        const name = basename(local)
-        let size = 0
-        try {
-          size = statSync(local).size
-        } catch {
-          /* dilaporkan saat gilirannya */
+      // Rencana: folder yang perlu dibuat di server dan berkas yang diunggah. Tautan simbolik ke folder tidak diikuti.
+      const dirs: string[] = []
+      // error: gagal sejak perencanaan (mis. berkas lokal tidak ada); tetap masuk antrean agar terlihat.
+      const files: { local: string; remote: string; name: string; size: number; error?: string }[] = []
+      const walk = (local: string, remote: string, top: boolean) => {
+        const ls = lstatSync(local)
+        if (ls.isSymbolicLink() && !top) {
+          const st = statSync(local)
+          if (st.isDirectory()) return summary.failed.push({ name: local, error: 'Tautan simbolik ke folder dilewati.' })
         }
-        return { local, name, t: this.track(session, 'upload', name, local, posix.join(dir, name), size) }
-      })
-      for (const { local, name, t } of queued) {
+        const st = statSync(local)
+        if (st.isDirectory()) {
+          dirs.push(remote)
+          for (const n of readdirSync(local)) walk(join(local, n), posix.join(remote, n), false)
+        } else {
+          if (files.length >= MAX_TREE_FILES) throw new AppError('TOO_LARGE', `Lebih dari ${MAX_TREE_FILES} berkas dalam satu kali unggah. Pilih folder yang lebih kecil.`)
+          files.push({ local, remote, name: basename(local), size: st.size })
+        }
+      }
+      for (const raw of Array.isArray(localPaths) ? localPaths : []) {
+        const local = String(raw)
         try {
-          if (!statSync(local).isFile()) throw new Error('Folder tidak didukung (unggah berkas saja).')
+          walk(local, posix.join(dir, basename(local)), true)
+        } catch (e) {
+          if (e instanceof AppError) throw e
+          files.push({ local, remote: posix.join(dir, basename(local)), name: basename(local), size: 0, error: (e as Error).message })
+        }
+      }
+      for (const d of dirs) {
+        try {
+          await call((cb) => sftp.mkdir(d, cb))
+        } catch {
+          const st = await call<{ isDirectory(): boolean }>((cb) => sftp.stat(d, cb)).catch(() => null)
+          if (!st?.isDirectory()) summary.failed.push({ name: d, error: 'Folder tidak bisa dibuat di server.' })
+        }
+      }
+      // Semua berkas masuk antrean dulu (menunggu = berjalan dengan 0 byte), lalu diunggah satu per satu.
+      const queued = files.map((f) => ({ ...f, t: this.track(session, 'upload', f.name, f.local, f.remote, f.size) }))
+      for (const { local, remote, name, t, error } of queued) {
+        try {
+          if (error !== undefined) throw new Error(error)
           t.startedAt = Date.now()
-          await this.copy(t, createReadStream(local), sftp.createWriteStream(posix.join(dir, name)))
+          await this.copy(t, createReadStream(local), sftp.createWriteStream(remote))
           summary.done.push(name)
         } catch (e) {
+          this.end(t, (e as Error).message)
+          summary.failed.push({ name, error: (e as Error).message })
+        }
+      }
+      return summary
+    })
+  }
+
+  // Unduh berkas/folder (rekursif) dari server ke folder lokal. Tautan simbolik ke folder tidak diikuti.
+  downloadTo(sid: string, remotePaths: string[], localDir: string): Promise<TransferSummary> {
+    return guard(async () => {
+      const session = this.get(sid)
+      const { sftp } = session
+      if (typeof localDir !== 'string' || !isAbsolute(localDir) || localDir.includes('\0')) throw new AppError('INVALID', 'Folder lokal tidak valid.')
+      if (!existsSync(localDir) || !statSync(localDir).isDirectory()) throw new AppError('LOCAL', `Folder lokal tidak ditemukan: ${localDir}`)
+      if (!Array.isArray(remotePaths) || remotePaths.length === 0 || remotePaths.length > 500) throw new AppError('INVALID', 'Tidak ada yang diunduh.')
+      const summary: TransferSummary = { done: [], failed: [] }
+      const dirs: string[] = []
+      const files: { remote: string; local: string; name: string; size: number }[] = []
+      type Attrs = { isDirectory(): boolean; isSymbolicLink(): boolean; size: number }
+      const walk = async (remote: string, local: string, attrs: Attrs, top: boolean): Promise<void> => {
+        const name = posix.basename(remote)
+        if (BAD_WIN_NAME.test(name)) {
+          summary.failed.push({ name: remote, error: 'Nama berisi karakter yang tidak didukung Windows.' })
+          return
+        }
+        let a = attrs
+        if (a.isSymbolicLink()) {
+          a = await call<Attrs>((cb) => sftp.stat(remote, cb))
+          if (a.isDirectory() && !top) {
+            summary.failed.push({ name: remote, error: 'Tautan simbolik ke folder dilewati.' })
+            return
+          }
+        }
+        if (a.isDirectory()) {
+          dirs.push(local)
+          const list = await call<{ filename: string; attrs: Attrs }[]>((cb) => sftp.readdir(remote, cb))
+          for (const e of list) {
+            if (e.filename === '.' || e.filename === '..') continue
+            await walk(posix.join(remote, e.filename), join(local, e.filename), e.attrs, false)
+          }
+        } else {
+          if (files.length >= MAX_TREE_FILES) throw new AppError('TOO_LARGE', `Lebih dari ${MAX_TREE_FILES} berkas dalam satu kali unduh. Pilih folder yang lebih kecil.`)
+          files.push({ remote, local, name, size: a.size })
+        }
+      }
+      for (const raw of remotePaths) {
+        const remote = cleanPath(raw)
+        try {
+          const st = await call<Attrs>((cb) => sftp.lstat(remote, cb))
+          await walk(remote, join(localDir, posix.basename(remote)), st, true)
+        } catch (e) {
+          if (e instanceof AppError && e.code === 'TOO_LARGE') throw e
+          summary.failed.push({ name: posix.basename(remote), error: (e as Error).message })
+        }
+      }
+      for (const d of dirs) mkdirSync(d, { recursive: true })
+      const queued = files.map((f) => ({ ...f, t: this.track(session, 'download', f.name, f.remote, f.local, f.size) }))
+      for (const { remote, local, name, t } of queued) {
+        try {
+          t.startedAt = Date.now()
+          await this.copy(t, sftp.createReadStream(remote), createWriteStream(local))
+          summary.done.push(name)
+        } catch (e) {
+          rmSync(local, { force: true }) // jangan tinggalkan berkas setengah jadi
           this.end(t, (e as Error).message)
           summary.failed.push({ name, error: (e as Error).message })
         }
