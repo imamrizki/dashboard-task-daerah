@@ -102,6 +102,31 @@ describe('laporan SLA', () => {
     expect(r.stageAvg.find((x) => x.kind === 'dev' && x.no === 3)).toMatchObject({ avg: 42.5, limit: 60, count: 2 })
   })
 
+  it('Test-Passed → Deployed tanpa jadwal deploy tidak ikut rata-rata tahapan dan ditandai belum dijadwalkan', () => {
+    const base = [
+      asg(23, 9, 0),
+      st(23, 9, 0, 'New', 'In Progress'),
+      st(23, 10, 0, 'In Progress', 'Ready to test'),
+      st(23, 10, 5, 'Ready to test', 'Testing'),
+      st(23, 10, 10, 'Testing', 'Test-Passed')
+    ]
+    const dev = { tracker: 'Enhancement', trackerId: 9, estimatedHours: 2 }
+    // Terjadwal 10:10, deploy 10:50 → 40 menit (lewat 30).
+    const sched = issue({ id: 1, ...dev, status: { id: 13, name: 'Deployed' }, deployDate: '2026-11-23', deployTime: '10:10', log: [...base, st(23, 10, 50, 'Test-Passed', 'Deployed')] })
+    // Deployed tanpa jadwal: tahap 6 = 0 menit, tidak boleh masuk rata-rata.
+    const free = issue({ id: 2, ...dev, status: { id: 13, name: 'Deployed' }, log: [...base, st(23, 11, 0, 'Test-Passed', 'Deployed')] })
+    // Masih Test-Passed tanpa jadwal.
+    const wait = issue({ id: 3, ...dev, status: { id: 11, name: 'Test-Passed' }, log: base })
+    const r = buildReport([sched, free, wait], S, at(24, 9), [], meta)
+    expect(r.stageAvg.find((x) => x.kind === 'dev' && x.no === 6)).toMatchObject({ avg: 40, count: 1, over: 1 })
+    expect(r.rows.map((x) => [x.id, x.unscheduled])).toEqual([
+      [1, false],
+      [2, false],
+      [3, true]
+    ])
+    expect(r.unscheduled).toBe(1)
+  })
+
   it('validasi permintaan', () => {
     const ok = { project: 'v-tax-implementation', from: '2026-11-01', to: '2026-11-30', scope: 'all' as const }
     expect(checkReportRequest(ok)).toBeNull()

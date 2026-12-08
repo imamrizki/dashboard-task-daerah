@@ -48,6 +48,8 @@ export interface ReportRow {
   workMinutes: number | null
   // Jumlah tahapan yang melewati batas (semua peran) dan tahapan yang sedang berjalan namun sudah lewat.
   breaches: number
+  // Sedang di Test-Passed tanpa Tanggal Deploy: tahap Test-Passed → Deployed belum dihitung.
+  unscheduled: boolean
   // false = riwayat tidak bisa diambil; SLA tidak dihitung.
   hasLog: boolean
 }
@@ -120,6 +122,8 @@ export interface SlaReport {
   stageAvg: StageAvg[]
   // Ticket yang riwayatnya gagal diambil.
   missingLogs: number
+  // Ticket Test-Passed yang belum punya Tanggal Deploy (tahap 6 belum dihitung).
+  unscheduled: number
 }
 
 const zero = (): KindCount => ({ tickets: 0, breaches: 0, breachedTickets: 0, testFailed: 0 })
@@ -199,6 +203,7 @@ export function buildReport(
       totalMinutes: r?.totalMinutes ?? null,
       workMinutes: r?.workMinutes ?? null,
       breaches: r?.breaches ?? 0,
+      unscheduled: r?.active?.unscheduled ?? false,
       hasLog
     }
     rows.push(row)
@@ -217,9 +222,10 @@ export function buildReport(
     add(g.counts[kind], c)
     add(g.total, c)
 
-    // Rata-rata hanya dari tahapan yang sudah selesai, tidak dilewati, dan punya batas.
+    // Rata-rata hanya dari tahapan yang sudah selesai, tidak dilewati, punya batas, dan benar-benar dihitung
+    // (Test-Passed → Deployed tanpa jadwal deploy bernilai 0 menit dan akan menurunkan rata-rata).
     for (const st of r?.stages ?? []) {
-      if (st.end === null || st.skipped || st.limit === null) continue
+      if (st.end === null || st.skipped || st.limit === null || st.unscheduled) continue
       const key = `${r!.kind}:${st.no}`
       const a = stageMap.get(key) ?? { kind: r!.kind, no: st.no, label: st.label, limit: 0, sum: 0, count: 0, over: 0 }
       a.limit += st.limit
@@ -242,6 +248,7 @@ export function buildReport(
     rows,
     groups: [...groups.values()].sort((a, b) => a.project.localeCompare(b.project)),
     stageAvg,
-    missingLogs
+    missingLogs,
+    unscheduled: rows.filter((x) => x.unscheduled).length
   }
 }

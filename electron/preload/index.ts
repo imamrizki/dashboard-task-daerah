@@ -93,6 +93,7 @@ const api: Api = {
     snapshot: () => invoke('redmine:snapshot'),
     refresh: () => invoke('redmine:refresh'),
     issue: (id) => invoke('redmine:issue', id),
+    trackers: (ids) => invoke('redmine:trackers', ids),
     attachmentPreview: (id) => invoke('redmine:attachment:preview', id),
     attachmentOpen: (id) => invoke('redmine:attachment:open', id),
     attachmentSave: (id) => invoke('redmine:attachment:save', id),

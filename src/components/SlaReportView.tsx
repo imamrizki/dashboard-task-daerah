@@ -4,6 +4,7 @@ import { fmtMinutes, type SlaKind } from '../../shared/sla'
 import { DEFAULT_REPORT_PROJECT, KIND_LABEL, type ReportProgress, type ReportRequest } from '../../shared/slaReport'
 import { useReport } from '../reportStore'
 import { useRm } from '../rmStore'
+import { TaskNo } from './TaskNo'
 
 const KINDS: SlaKind[] = ['support', 'bug', 'dev']
 
@@ -113,8 +114,10 @@ export function SlaReportView() {
       {!report && !busy && !error && (
         <p className="hint">
           Laporan mengambil semua ticket di proyek induk dan subproject-nya (per daerah) yang dibuat pada rentang tanggal, lalu mengambil riwayat tiap ticket.
-          Riwayat disimpan di cache, jadi penyusunan berikutnya lebih cepat. Perhitungan mengikuti pedoman (aturan &quot;kerjakan satu per satu&quot; tidak
-          dipakai di laporan).
+          Riwayat disimpan di cache, jadi penyusunan berikutnya lebih cepat. Perhitungan mengikuti pedoman: aturan pribadi &quot;kerjakan satu per
+          satu&quot; dan &quot;Assigned → In Progress sejak di-assign ke saya&quot; tidak dipakai. Ketentuan tambahan yang ikut berlaku: waktu di status
+          jeda (Pengaturan → Aturan SLA) tidak dihitung, dan Test-Passed → Deployed dihitung sejak Tanggal/Jam Deploy (belum dihitung bila jadwal
+          kosong).
         </p>
       )}
 
@@ -124,6 +127,12 @@ export function SlaReportView() {
             {report.rows.length} ticket · {report.groups.length} daerah · {totals.breaches} pelanggaran pada {totals.breachedTickets} ticket ·{' '}
             {totals.testFailed} Test Failed
             {report.missingLogs > 0 && <span className="text-bad"> · {report.missingLogs} ticket tanpa riwayat (SLA tidak dihitung)</span>}
+            {report.unscheduled > 0 && (
+              <span title="Ticket Test-Passed tanpa Tanggal Deploy: tahap Test-Passed → Deployed belum dihitung sampai jadwal deploy diisi">
+                {' '}
+                · {report.unscheduled} ticket Test-Passed belum dijadwalkan deploy
+              </span>
+            )}
           </p>
 
           <section className="report-charts">
@@ -229,7 +238,10 @@ export function SlaReportView() {
                               <ul>
                                 {rows.map((r) => (
                                   <li key={r.id}>
-                                    <b>#{r.id}</b> {r.subject}{' '}
+                                    <b>
+                                      <TaskNo id={r.id} />
+                                    </b>{' '}
+                                    {r.subject}{' '}
                                     <span className="muted small">
                                       · {r.tracker} · {r.status} · {r.assignee || 'tanpa assignee'} · {r.category}
                                     </span>{' '}

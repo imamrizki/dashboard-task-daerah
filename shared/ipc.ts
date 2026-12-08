@@ -132,6 +132,8 @@ export interface Api {
     // Ambil ulang dari server sekarang (tanpa menunggu jadwal polling).
     refresh(): Promise<Result<RedmineSnapshot>>
     issue(id: number): Promise<Result<RmIssueDetail>>
+    // Nama tracker per nomor task (task yang tidak bisa dilihat tidak ada di hasil).
+    trackers(ids: number[]): Promise<Result<Record<number, string>>>
     // Pratinjau gambar lampiran sebagai data URL (hanya png/jpeg/gif/webp/bmp, maks 8 MB).
     attachmentPreview(id: number): Promise<Result<{ dataUrl: string }>>
     // Buka lampiran dengan aplikasi bawaan Windows (hanya jenis dokumen/gambar yang aman).

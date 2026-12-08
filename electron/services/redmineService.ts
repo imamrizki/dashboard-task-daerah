@@ -441,6 +441,13 @@ async function detail(id: number): Promise<RmIssueDetail> {
 
 export const issueDetail = detail
 
+// Tracker task yang ditautkan di teks (maks 100 sekaligus).
+export async function issueTrackers(ids: number[]): Promise<Record<number, string>> {
+  if (!Array.isArray(ids) || ids.length > 100 || !ids.every((x) => Number.isInteger(x) && x > 0)) throw new AppError('INVALID', 'Daftar nomor task tidak valid.')
+  const { cfg } = activeConfig()
+  return C.getIssueTrackers(cfg, electronFetch, [...new Set(ids)])
+}
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0
 const bad = (what: string) => new AppError('INVALID', `${what} tidak valid.`)

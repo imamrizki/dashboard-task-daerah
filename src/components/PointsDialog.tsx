@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { addDays, fmtPts, isWorkDay, type DayPoints } from '../lib/points'
 import { useRm } from '../rmStore'
 import { trackerClass } from './taskBits'
+import { TaskNo } from './TaskNo'
 
 const fmtDay = (ymd: string) =>
   new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${ymd}T00:00:00Z`))
@@ -101,7 +102,7 @@ export function PointsDialog({ days, date, today, onClose }: { days: Map<string,
                     </span>
                     <span className="action-main">
                       <span className="action-subject">
-                        <span className="mono muted">#{i.id}</span> {i.subject}
+                        <TaskNo id={i.id} className="mono muted" /> {i.subject}
                       </span>
                       <span className="muted small">
                         {i.projectName} · <span className={`badge ${trackerClass(i.tracker)}`}>{i.tracker}</span>{' '}

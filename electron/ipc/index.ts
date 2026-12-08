@@ -113,6 +113,7 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void, befo
   handle('redmine:snapshot', () => R.loadSnapshot())
   handle('redmine:refresh', () => R.refresh())
   handle('redmine:issue', (_e, id: number) => R.issueDetail(Number(id)))
+  handle('redmine:trackers', (_e, ids: number[]) => R.issueTrackers(Array.isArray(ids) ? ids.map(Number) : []))
   handle('redmine:attachment:preview', (_e, id: number) => RF.preview(Number(id)))
   handle('redmine:attachment:open', async (_e, id: number) => (await RF.open(Number(id)), true as const))
   handle('redmine:attachment:save', (e, id: number) => RF.save(BrowserWindow.fromWebContents(e.sender), Number(id)))

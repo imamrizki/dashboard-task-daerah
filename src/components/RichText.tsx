@@ -84,12 +84,17 @@ function renderInline(nodes: Inline[], ctx: Ctx): ReactNode[] {
         return <sub key={i}>{renderInline(n.c, ctx)}</sub>
       case 'code':
         return <code key={i}>{n.v}</code>
-      case 'link':
-        return (
+      case 'link': {
+        // URL mentah (teks = alamat): biarkan ExtLink memilih label, mis. BUGFIX#123 untuk task Redmine.
+        const bare = n.c.length === 1 && n.c[0]!.t === 'text' && n.c[0]!.v === n.href
+        return bare ? (
+          <ExtLink key={i} href={n.href} />
+        ) : (
           <ExtLink key={i} href={n.href}>
             {renderInline(n.c, ctx)}
           </ExtLink>
         )
+      }
       case 'issue':
         return ctx.onIssue ? (
           <button key={i} type="button" className="link-btn rt-issue" onClick={() => ctx.onIssue!(n.id)} title={`Buka task #${n.id}`}>

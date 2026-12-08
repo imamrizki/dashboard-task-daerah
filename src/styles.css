@@ -3649,3 +3649,54 @@ svg.lucide.big-ok {
 .sla-panel.rm-box .sla-table tr.sla-active td {
   background: var(--panel-2);
 }
+
+/* ---- nomor task + salin tautan ---- */
+.task-no {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.copy-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  border-radius: 4px;
+  color: var(--muted);
+  opacity: 0.45;
+  cursor: pointer;
+  vertical-align: middle;
+  flex: none;
+}
+
+.copy-link svg.lucide {
+  width: 13px;
+  height: 13px;
+}
+
+.copy-link:hover,
+.copy-link:focus-visible,
+tr:hover .copy-link,
+.action-item:hover .copy-link,
+.rm-rel-item:hover .copy-link {
+  opacity: 1;
+}
+
+.copy-link:hover {
+  color: var(--accent);
+  background: var(--panel-2);
+}
+
+h2 .copy-link {
+  width: 22px;
+  height: 22px;
+}
+
+h2 .copy-link svg.lucide {
+  width: 16px;
+  height: 16px;
+}

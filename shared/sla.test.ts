@@ -516,6 +516,27 @@ describe('antrean kerjakan satu per satu (prioritas & estimasi)', () => {
     expect(evaluateSla(u, u.log, S, at(23, 13, 57), [248], [], ME)!.active).toMatchObject({ no: 2, minutes: 5, excluded: 0 })
   })
 
+  it('kasus #145073: task di grup tim yang belum pernah di-assign ke saya bukan pelanggaran saya', () => {
+    // Dibuat ke grup 248, dipindah ke orang lain (105), lalu kembali ke grup 248; status masih New.
+    const t = issue({ id: 11, tracker: 'Enhancement', estimatedHours: null, assignedTo: { id: 248, name: 'Team PDL' }, createdOn: iso(23, 9, 0) })
+    t.log = [asg(23, 9, 7, '105', '248'), asg(24, 9, 0, '248', '105')]
+    const now = at(26, 9)
+    // Laporan (tanpa meId): mengikuti pedoman, Assign Time = assign pertama ke orang, lewat batas.
+    const report = evaluateSla(t, t.log, S, now, [248])!
+    expect(report.active).toMatchObject({ no: 2, over: true, mine: true })
+    // Pemantauan pribadi: durasi tetap tampil, tetapi milik tim lain dan tidak dihitung sebagai pelanggaran saya.
+    const mine = evaluateSla(t, t.log, S, now, [248], [], ME)!
+    expect(mine.active).toMatchObject({ no: 2, over: true, mine: false })
+    expect(mine).toMatchObject({ myBreaches: 0, activeMine: false })
+    expect(slaBadge(mine, S).cls).toBe('badge-colo')
+    // Pernah di tangan saya lalu dikembalikan ke grup: tahap berjalan juga bukan milik saya.
+    const back = { ...t, log: [asg(23, 9, 7, String(ME), '248'), asg(24, 9, 0, '248', String(ME))] }
+    expect(evaluateSla(back, back.log, S, now, [248], [], ME)!.active).toMatchObject({ mine: false })
+    // Di-assign ke saya: kembali menjadi milik saya, dihitung sejak di-assign ke saya.
+    const me = { ...t, assignedTo: { id: ME, name: 'Saya' }, log: [...t.log, asg(26, 8, 50, String(ME), '248')] }
+    expect(evaluateSla(me, me.log, S, now, [248], [], ME)!.active).toMatchObject({ mine: true, minutes: 10, over: false })
+  })
+
   it('sebatas estimasi: lewat estimasi task In Progress, task lain kembali dihitung', () => {
     const a = task(1, 'Normal', { status: { id: 2, name: 'In Progress' } }, '30 Menit')
     a.log = [asg(23, 9, 0), st(23, 9, 0, 'New', 'In Progress')]

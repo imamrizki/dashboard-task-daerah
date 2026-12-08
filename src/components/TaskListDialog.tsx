@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import type { TaskRow } from '../lib/tasks'
 import { useRm } from '../rmStore'
 import { fmtDue, fmtTime, SlaCell, trackerClass } from './taskBits'
+import { TaskNo } from './TaskNo'
 
 export interface TaskGroup {
   label?: string
@@ -65,7 +66,7 @@ export function TaskListDialog({ list, onClose }: { list: TaskList; onClose: () 
                         <button className="action-item" onClick={() => openTask(i.id)} title={i.subject}>
                           <span className="action-main">
                             <span className="action-subject">
-                              <span className="mono muted">#{i.id}</span> {i.subject}
+                              <TaskNo id={i.id} className="mono muted" /> {i.subject}
                             </span>
                             <span className="muted small">
                               {i.projectName} · <span className={`badge ${trackerClass(i.tracker)}`}>{i.tracker}</span>{' '}

@@ -4,6 +4,18 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.13 · 2026-12-08
+
+- **Label tautan task:** URL task Redmine di deskripsi, riwayat, dan catatan kini tampil sesuai tracker-nya, mis.
+  `BUGFIX#146190` atau `ENHANCE#146195`. Teks di Redmine tetap URL utuh.
+- **Salin tautan task:** ikon tautan di sebelah setiap nomor task (judul detail task, tabel Tugas, daftar Dashboard, daftar
+  kartu ringkasan, Poin, task terkait, panel SLA, dan Laporan SLA) untuk menyalin URL task ke clipboard.
+- **SLA pribadi:** task yang belum pernah di-assign ke saya (mis. masih di grup/antrean tim) atau sudah dikembalikan ke
+  grup/orang lain tidak lagi dihitung sebagai pelanggaran saya; ditampilkan sebagai milik tim lain. Laporan per daerah tetap
+  mengikuti pedoman.
+- **Laporan SLA:** rata-rata tahap Test-Passed → Deployed tidak lagi ikut turun karena task tanpa jadwal deploy; ringkasan
+  menampilkan jumlah ticket Test-Passed yang belum dijadwalkan deploy; penjelasan aturan laporan diperjelas.
+
 ## 2.1.12 · 2026-12-07
 
 - **Catatan rilis** setiap versi kini bisa dibuka lewat URL

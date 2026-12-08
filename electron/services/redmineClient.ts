@@ -202,6 +202,17 @@ export interface IssueDetailRaw {
   subtasks: RmRelated[]
 }
 
+// Tracker beberapa task sekaligus (untuk label tautan task, mis. BUGFIX#123). Task yang tidak bisa dilihat tidak ada di hasil.
+export async function getIssueTrackers(cfg: RmConfig, fetchFn: FetchFn, ids: number[]): Promise<Record<number, string>> {
+  const out: Record<number, string> = {}
+  if (ids.length === 0) return out
+  const json = (await request(cfg, fetchFn, 'GET', '/issues.json', { issue_id: ids.join(','), status_id: '*', limit: PAGE })) as {
+    issues?: { id?: unknown; tracker?: { name?: unknown } }[]
+  } | null
+  for (const i of json?.issues ?? []) if (typeof i?.id === 'number' && typeof i.tracker?.name === 'string') out[i.id] = i.tracker.name
+  return out
+}
+
 export async function getIssue(cfg: RmConfig, fetchFn: FetchFn, id: number, meId: number, statuses: RmStatus[], priorities: RmOption[] = []): Promise<IssueDetailRaw> {
   const json = (await request(cfg, fetchFn, 'GET', `/issues/${id}.json`, { include: 'journals,allowed_statuses,attachments,relations,children' })) as {
     issue?: Record<string, unknown>

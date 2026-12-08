@@ -11,6 +11,7 @@ import { useTaskRows, useToday } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
 import { useStore } from '../store'
 import { fmtDateTime, fmtDue, fmtTime, Kpi, SlaCell, trackerClass } from './taskBits'
+import { TaskNo } from './TaskNo'
 
 const greeting = (h: number) => (h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam')
 
@@ -176,7 +177,7 @@ export function HomeView() {
               {action.slice(0, MAX_ACTION).map((r) => (
                 <li key={r.issue.id}>
                   <button className="action-item" onClick={() => openTask(r.issue.id)} title={r.issue.subject}>
-                    <span className="mono muted">#{r.issue.id}</span>
+                    <TaskNo id={r.issue.id} className="mono muted" />
                     <span className="action-main">
                       <span className="action-subject">{r.issue.subject}</span>
                       <span className="muted small">
@@ -222,7 +223,7 @@ export function HomeView() {
                       <span className="mono deploy-time">{fmtTime(r.issue.deployTime) || '-'}</span>
                       <span className="action-main">
                         <span className="action-subject">
-                          #{r.issue.id} {r.issue.subject}
+                          <TaskNo id={r.issue.id} /> {r.issue.subject}
                         </span>
                         <span className="muted small">{r.issue.projectName}</span>
                       </span>

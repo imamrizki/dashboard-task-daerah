@@ -2,6 +2,7 @@ import { evaluateSla, fmtMinutes, queueByIssue, ROLE_LABEL, slaBadge, slaKind, w
 import type { RmIssueDetail } from '../../shared/types'
 import { useNow } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
+import { CopyTaskLink } from './TaskNo'
 
 const fmtDate = (iso: string) => new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: '2-digit' }).format(new Date(iso))
 const fmtClock = (iso: string) => new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
@@ -106,7 +107,8 @@ export function SlaPanel({ detail }: { detail: RmIssueDetail }) {
                 {c.cause === 'busy' ? 'sedang mengerjakan ' : 'menunggu giliran setelah '}
                 <button className="link-btn" onClick={() => openTask(c.other)}>
                   #{c.other}
-                </button>{' '}
+                </button>
+                <CopyTaskLink id={c.other} />{' '}
                 <span className="muted">({c.priority})</span>
               </li>
             ))}
@@ -220,7 +222,7 @@ export function SlaPanel({ detail }: { detail: RmIssueDetail }) {
           )}
           <li>Test-Passed → Deployed dihitung sejak Tanggal/Jam Deploy (jam "Bebas" = sampai akhir jam kerja hari itu); selama jadwal deploy belum diisi tahapan ini tidak dihitung.</li>
           <li>"oleh" = pengguna yang memindahkan status penutup tahapan.</li>
-          <li>Assigned → In Progress dihitung sejak task di-assign ke saya; menit saat task masih di orang lain/grup tidak dibebankan ke saya. Laporan per daerah tetap mengikuti pedoman (sejak assign pertama).</li>
+          <li>Assigned → In Progress dihitung sejak task di-assign ke saya; menit saat task masih di orang lain/grup tidak dibebankan ke saya. Task yang belum pernah di-assign ke saya, atau sudah dikembalikan ke grup/orang lain, ditampilkan sebagai milik tim lain. Laporan per daerah tetap mengikuti pedoman (sejak assign pertama).</li>
           <li>Peran saya diatur di Pengaturan → Task → Aturan SLA.</li>
         </ul>
       </details>

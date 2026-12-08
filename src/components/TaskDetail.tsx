@@ -12,6 +12,7 @@ import { RichText } from './RichText'
 import { SlaPanel } from './SlaPanel'
 import { TaskEditForm } from './TaskEditForm'
 import { trackerClass } from './taskBits'
+import { TaskNo } from './TaskNo'
 
 const fmtTime = (iso: string) =>
   new Intl.DateTimeFormat('id-ID', {
@@ -32,7 +33,7 @@ function RelatedList({ title, items, onOpen }: { title: string; items: RmRelated
             <button type="button" className="rm-rel-item" onClick={() => onOpen(r.id)} title={`Buka #${r.id}${r.subject ? `: ${r.subject}` : ''}`}>
               <span className="rm-rel-top">
                 {r.tracker && <span className={`badge ${trackerClass(r.tracker)}`}>{r.tracker}</span>}
-                <span className={`mono rm-rel-id ${r.closed ? 'rm-closed' : ''}`}>#{r.id}</span>
+                <TaskNo id={r.id} className={`mono rm-rel-id ${r.closed ? 'rm-closed' : ''}`} />
                 <span className={`rm-rel-subject ${r.closed ? 'muted' : ''}`}>{r.subject || '-'}</span>
               </span>
               <span className="rm-rel-sub muted small">
@@ -197,7 +198,7 @@ export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolea
           <header className="task-head">
             <div>
               <h2>
-                {issue?.tracker ?? 'Task'} #{id}
+                {issue?.tracker ?? 'Task'} <TaskNo id={id} />
               </h2>
               {issue?.projectName && <p className="muted task-head-area">{issue.projectName}</p>}
             </div>

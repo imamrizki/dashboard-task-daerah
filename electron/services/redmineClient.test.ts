@@ -3,6 +3,7 @@ import { AppError } from './errors'
 import {
   getCurrentUser,
   getIssue,
+  getIssueTrackers,
   downloadAttachment,
   getIssueMeta,
   listMyClosedIssues,
@@ -57,6 +58,17 @@ describe('redmineClient', () => {
     expect((calls[0]!.init.headers as Record<string, string>)['X-Redmine-API-Key']).toBe('KEY123')
     expect(calls[0]!.url).not.toContain('KEY123')
     expect(calls[0]!.init.redirect).toBe('error')
+  })
+
+  it('tracker beberapa task dalam satu permintaan; task tak terlihat tidak ada di hasil', async () => {
+    const { fn, calls } = mock([{ body: { issues: [{ id: 146190, tracker: { id: 1, name: 'Bug Fix' } }, { id: 146195, tracker: { id: 9, name: 'Enhancement' } }] } }])
+    expect(await getIssueTrackers(cfg, fn, [146190, 146195, 999])).toEqual({ 146190: 'Bug Fix', 146195: 'Enhancement' })
+    expect(calls).toHaveLength(1)
+    const u = new URL(calls[0]!.url)
+    expect(u.searchParams.get('issue_id')).toBe('146190,146195,999')
+    expect(u.searchParams.get('status_id')).toBe('*')
+    expect(await getIssueTrackers(cfg, fn, [])).toEqual({})
+    expect(calls).toHaveLength(1)
   })
 
   it('paginasi 100 per halaman sampai total_count', async () => {

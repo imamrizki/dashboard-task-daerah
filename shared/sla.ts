@@ -512,6 +512,9 @@ export function evaluateSla(
             : null
   // Menit tahap Assigned → In Progress sebelum task menjadi milik saya.
   const beforeMine = (no: number, a: number, b: number) => (no === 1 && mineAt !== null && mineAt > a ? W(a, Math.min(b, mineAt)) : 0)
+  // Tahap Assigned → In Progress bukan pelanggaran saya bila task belum pernah di-assign ke saya, atau (tahap berjalan) saat ini
+  // di-assign ke orang/grup lain (mis. kembali ke antrean tim). Durasinya tetap ditampilkan sebagai milik tim lain.
+  const notMineStage = (no: number, active: boolean) => no === 1 && me !== null && (mineAt === null || (active && issue.assignedTo?.id !== meId))
 
   // Assign Time: saat pertama kali ditugaskan ke orang (bukan grup). Bila perubahan assignee pertama berasal dari orang, berarti sudah sejak dibuat.
   const groups = new Set(groupIds)
@@ -577,7 +580,7 @@ export function evaluateSla(
       scheduled: open.sched ? iso(open.start) : null,
       unscheduled: !!open.unscheduled,
       role: roleOf(open.no),
-      mine: mineRoles.has(roleOf(open.no)),
+      mine: mineRoles.has(roleOf(open.no)) && !notMineStage(open.no, false),
       by
     })
     open = null
@@ -715,7 +718,7 @@ export function evaluateSla(
       scheduled: openNow.sched ? iso(openNow.start) : null,
       unscheduled: !!openNow.unscheduled,
       role: roleOf(openNow.no),
-      mine: mineRoles.has(roleOf(openNow.no)),
+      mine: mineRoles.has(roleOf(openNow.no)) && !notMineStage(openNow.no, true),
       by: ''
     }
     stages.push(active)

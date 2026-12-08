@@ -10,6 +10,7 @@ import { useRm } from '../rmStore'
 import { PointsDialog } from './PointsDialog'
 import { TaskListDialog, type TaskList } from './TaskListDialog'
 import { fmtDateTime as fmtDate, fmtDue, fmtTime, Kpi, SlaCell, trackerClass } from './taskBits'
+import { CopyTaskLink, TaskNo } from './TaskNo'
 
 const BUCKETS: { id: Bucket; label: string; hint: string }[] = [
   { id: 'queue', label: 'Antrean tim', hint: 'Ditugaskan ke grup Anda, belum diambil' },
@@ -151,6 +152,7 @@ export function TasksView() {
               <button className="link-btn" onClick={() => openTask(i.id)} title={i.subject}>
                 #{i.id}
               </button>
+              <CopyTaskLink id={i.id} />
             </span>
           ))}
           . Kerjakan satu per satu: pindahkan yang belum dikerjakan dari In Progress agar perhitungan SLA antrean tetap benar.
@@ -339,7 +341,9 @@ export function TasksView() {
                   const i = r.issue
                   return (
                     <tr key={i.id} className="clickable" onClick={() => openTask(i.id)}>
-                      <td className="mono">{i.id}</td>
+                      <td className="mono nowrap">
+                        <TaskNo id={i.id} hash={false} />
+                      </td>
                       <td>
                         {i.projectName}
                         {!r.area && (
