@@ -1,4 +1,4 @@
-// Laporan SLA per Project/Daerah (Pedoman bagian 5): baris detail per ticket, ringkasan per daerah × jenis tracker,
+// Laporan SLA per Project/Daerah (Pedoman bagian 5): baris detail per task, ringkasan per daerah × jenis tracker,
 // dan rata-rata durasi aktual per tahapan dibanding batasnya. Logika murni; diuji di slaReport.test.ts.
 import { evaluateSla, slaKind, workMinutes, type SlaKind } from './sla'
 import type { RmIssue, SlaSettings } from './types'
@@ -17,7 +17,7 @@ export const KIND_LABEL: Record<ReportKind, string> = {
 export interface ReportStatus {
   name: string
   at: string
-  // Menit kerja sejak status sebelumnya (status pertama: sejak ticket dibuat).
+  // Menit kerja sejak status sebelumnya (status pertama: sejak task dibuat).
   minutes: number
 }
 
@@ -88,7 +88,7 @@ export interface KindCount {
   tickets: number
   // Tahapan yang melewati batas.
   breaches: number
-  // Ticket dengan minimal satu pelanggaran.
+  // Task dengan minimal satu pelanggaran.
   breachedTickets: number
   testFailed: number
 }
@@ -104,7 +104,7 @@ export interface StageAvg {
   kind: SlaKind
   no: number
   label: string
-  // Batas rata-rata (tahap 3 bergantung kategori/estimasi tiap ticket).
+  // Batas rata-rata (tahap 3 bergantung kategori/estimasi tiap task).
   limit: number
   avg: number
   count: number
@@ -120,9 +120,9 @@ export interface SlaReport {
   rows: ReportRow[]
   groups: ReportGroup[]
   stageAvg: StageAvg[]
-  // Ticket yang riwayatnya gagal diambil.
+  // Task yang riwayatnya gagal diambil.
   missingLogs: number
-  // Ticket Test-Passed yang belum punya Tanggal Deploy (tahap 6 belum dihitung).
+  // Task Test-Passed yang belum punya Tanggal Deploy (tahap 6 belum dihitung).
   unscheduled: number
 }
 

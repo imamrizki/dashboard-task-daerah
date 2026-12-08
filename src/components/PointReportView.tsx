@@ -12,7 +12,7 @@ type Sort = 'points' | 'tickets' | 'name'
 const STATE_LABEL = { done: 'Selesai', open: 'Berjalan', rejected: 'Ditolak' } as const
 
 function TicketList({ rows }: { rows: PointRow[] }) {
-  if (rows.length === 0) return <span className="muted small">Tidak ada ticket.</span>
+  if (rows.length === 0) return <span className="muted small">Tidak ada task.</span>
   return (
     <ul>
       {rows.map((r) => (
@@ -96,7 +96,7 @@ export function PointReportView() {
         <label>
           Cakupan
           <select value={scope} onChange={(e) => setReq({ scope: e.target.value as PointRequest['scope'] })} disabled={busy}>
-            <option value="all">Semua ticket</option>
+            <option value="all">Semua task</option>
             <option value="mine">Task saya</option>
           </select>
         </label>
@@ -110,7 +110,7 @@ export function PointReportView() {
 
       {busy && (
         <div className="report-progress" role="status">
-          <span className="muted small">Mengambil daftar ticket…</span>
+          <span className="muted small">Mengambil daftar task…</span>
           <progress />
         </div>
       )}
@@ -121,18 +121,18 @@ export function PointReportView() {
       )}
       {!report && !busy && !error && (
         <p className="hint">
-          Laporan Poin menjumlahkan isian Poin ticket di proyek induk dan subproject-nya (per daerah) pada rentang tanggal, per orang (assignee) dan per
-          daerah. Bug Fix tidak berpoin, sama seperti hitungan Poin di Beranda. Poin ticket Rejected tidak dihitung; ticket dengan Poin kosong ditandai.
-          Tidak mengambil riwayat ticket, jadi lebih cepat daripada Laporan SLA.
+          Laporan Poin menjumlahkan isian Poin task di proyek induk dan subproject-nya (per daerah) pada rentang tanggal, per orang (assignee) dan per
+          daerah. Bug Fix tidak berpoin, sama seperti hitungan Poin di Beranda. Poin task Rejected tidak dihitung; task dengan Poin kosong ditandai.
+          Tidak mengambil riwayat task, jadi lebih cepat daripada Laporan SLA.
         </p>
       )}
 
       {report && (
         <div className="report-body">
           <p className="muted small">
-            {report.total.tickets} ticket · <b>{fmtPts(report.total.points)}</b> poin ({fmtPts(report.total.done)} selesai, {fmtPts(report.total.open)}{' '}
+            {report.total.tickets} task · <b>{fmtPts(report.total.points)}</b> poin ({fmtPts(report.total.done)} selesai, {fmtPts(report.total.open)}{' '}
             berjalan) · {report.people.length} orang · {report.areas.length} daerah
-            {report.total.missing > 0 && <span className="text-bad"> · {report.total.missing} ticket Poin kosong</span>}
+            {report.total.missing > 0 && <span className="text-bad"> · {report.total.missing} task Poin kosong</span>}
             {report.total.rejected > 0 && <> · {report.total.rejected} Rejected</>}
             {report.bugFix > 0 && <> · {report.bugFix} Bug Fix dikecualikan</>}
           </p>
@@ -156,7 +156,7 @@ export function PointReportView() {
             />
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Urutkan">
               <option value="points">Poin terbanyak</option>
-              <option value="tickets">Ticket terbanyak</option>
+              <option value="tickets">Task terbanyak</option>
               <option value="name">Nama</option>
             </select>
           </div>
@@ -166,7 +166,7 @@ export function PointReportView() {
               <thead>
                 <tr>
                   <th>{view === 'people' ? 'Assignee' : 'Project/Daerah'}</th>
-                  <th>Ticket</th>
+                  <th>Task</th>
                   <th>Total Poin</th>
                   <th>Selesai</th>
                   <th>Berjalan</th>

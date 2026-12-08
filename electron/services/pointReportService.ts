@@ -1,5 +1,5 @@
-// Laporan Poin: ambil ticket proyek induk pada rentang Start date / Created Date, jumlahkan Poin per orang dan per daerah,
-// lalu ekspor ke Excel. Terpisah dari Laporan SLA dan tidak mengambil riwayat ticket, jadi cepat.
+// Laporan Poin: ambil task proyek induk pada rentang Start date / Created Date, jumlahkan Poin per orang dan per daerah,
+// lalu ekspor ke Excel. Terpisah dari Laporan SLA dan tidak mengambil riwayat task, jadi cepat.
 import { BrowserWindow, dialog } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { buildPointReport, checkPointRequest, type PointReport, type PointRequest } from '../../shared/pointReport'

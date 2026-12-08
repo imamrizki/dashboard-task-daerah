@@ -99,7 +99,7 @@ describe('xlsx', () => {
     const at = (h: number, m = 0) => new Date(2026, 10, 23, h, m).toISOString()
     const issue = (id: number, project: string, projectId: number, tracker: string): RmIssue => ({
       id,
-      subject: `Ticket ${id}`,
+      subject: `Task ${id}`,
       description: '',
       projectId,
       projectName: project,
@@ -144,8 +144,8 @@ describe('xlsx', () => {
     expect(wb).toContain('name="53.10 - ENDE KAB."')
     const ende = files.get('xl/worksheets/sheet3.xml')!
     for (const h of ['Status 8', 'Nama Status', 'Waktu Perubahan', 'Durasi (menit)', 'Jumlah Test Failed', 'Status Deployed']) expect(ende).toContain(h)
-    expect(ende).toContain('Bug Fix — 1 ticket')
-    expect(ende).toContain('Enhancement/Development — 1 ticket')
+    expect(ende).toContain('Bug Fix — 1 task')
+    expect(ende).toContain('Enhancement/Development — 1 task')
     // Grafik batang per jenis tracker di sheet Ringkasan.
     expect([...files.keys()].filter((k) => k.startsWith('xl/charts/'))).toHaveLength(3)
   })
@@ -176,6 +176,6 @@ describe('xlsx', () => {
     const wb = files.get('xl/workbook.xml')!
     for (const n of ['Per Orang', 'Per Daerah', 'Detail']) expect(wb).toContain(`name="${n}"`)
     const all = [...files.values()].join('')
-    for (const t of ['Poin per Orang', 'Budi', 'Ani', 'Poin kosong', '1 ticket dikecualikan']) expect(all).toContain(t)
+    for (const t of ['Poin per Orang', 'Budi', 'Ani', 'Poin kosong', '1 task dikecualikan']) expect(all).toContain(t)
   })
 })

@@ -1,5 +1,5 @@
-// Laporan SLA per daerah: ambil semua ticket proyek induk (mis. V-TAX Implementation) pada rentang Created Date,
-// ambil riwayat tiap ticket (paralel, di-cache per updatedOn), hitung SLA, lalu ekspor ke Excel.
+// Laporan SLA per daerah: ambil semua task proyek induk (mis. V-TAX Implementation) pada rentang Created Date,
+// ambil riwayat tiap task (paralel, di-cache per updatedOn), hitung SLA, lalu ekspor ke Excel.
 import { BrowserWindow, dialog } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { buildReport, checkReportRequest, type ReportProgress, type ReportRequest, type SlaReport } from '../../shared/slaReport'
@@ -109,7 +109,7 @@ export async function generate(req: ReportRequest): Promise<SlaReport> {
           c.set(i.id, { u: i.updatedOn, log: i.log })
         } catch (e) {
           if (e instanceof AppError && e.code === 'AUTH') throw e
-          // Ticket lain tetap dihitung; yang gagal ditandai "tanpa riwayat" di laporan.
+          // Task lain tetap dihitung; yang gagal ditandai "tanpa riwayat" di laporan.
         }
         done++
         if (Date.now() - lastSent > 150 || done === total) {

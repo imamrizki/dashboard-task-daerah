@@ -1,8 +1,8 @@
-// Laporan Poin → workbook Excel: "Per Orang", "Per Daerah", dan "Detail" (satu baris per ticket).
+// Laporan Poin → workbook Excel: "Per Orang", "Per Daerah", dan "Detail" (satu baris per task).
 import { BASIS_LABEL, type PointGroup, type PointReport, type PointState, type PointSum } from '../../shared/pointReport'
 import { buildXlsx, sheetNames, type Cell, type SheetSpec } from './xlsx'
 
-const SCOPE_LABEL = { all: 'Semua ticket', mine: 'Task saya' } as const
+const SCOPE_LABEL = { all: 'Semua task', mine: 'Task saya' } as const
 const STATE_LABEL: Record<PointState, string> = { done: 'Selesai', open: 'Berjalan', rejected: 'Ditolak' }
 
 const d = (iso: string | null | undefined): Date | null => {
@@ -18,16 +18,16 @@ function header(title: string, r: PointReport): Cell[][] {
     [{ v: title, s: 'title' }],
     [
       {
-        v: `Proyek ${r.project} · ${BASIS_LABEL[r.basis]} ${fmtDay(r.from)} s/d ${fmtDay(r.to)} · ${SCOPE_LABEL[r.scope]} · Bug Fix tidak berpoin (${r.bugFix} ticket dikecualikan)`,
+        v: `Proyek ${r.project} · ${BASIS_LABEL[r.basis]} ${fmtDay(r.from)} s/d ${fmtDay(r.to)} · ${SCOPE_LABEL[r.scope]} · Bug Fix tidak berpoin (${r.bugFix} task dikecualikan)`,
         s: 'muted'
       }
     ],
-    [{ v: `Dibuat ${new Date(r.generatedAt).toLocaleString('id-ID')} · Poin ticket Rejected tidak dihitung`, s: 'muted' }],
+    [{ v: `Dibuat ${new Date(r.generatedAt).toLocaleString('id-ID')} · Poin task Rejected tidak dihitung`, s: 'muted' }],
     []
   ]
 }
 
-const HEAD = ['Ticket', 'Total Poin', 'Poin Selesai', 'Poin Berjalan', 'Tanpa Poin (ticket)', 'Rejected (ticket)']
+const HEAD = ['Task', 'Total Poin', 'Poin Selesai', 'Poin Berjalan', 'Tanpa Poin (task)', 'Rejected (task)']
 
 function groupSheet(name: string, title: string, first: string, groups: PointGroup[], total: PointSum, r: PointReport): SheetSpec {
   const rows = header(title, r)
@@ -48,7 +48,7 @@ function groupSheet(name: string, title: string, first: string, groups: PointGro
 }
 
 function detailSheet(name: string, r: PointReport): SheetSpec {
-  const rows = header('Detail Poin per Ticket', r)
+  const rows = header('Detail Poin per Task', r)
   const headRow = rows.length
   const head = ['No', 'Issue', 'Project/Daerah', 'Subject', 'Assignee', 'Tracker', 'Status', 'Keterangan', 'Poin', 'Start date', 'Due date', 'Created Date']
   rows.push(head.map((h) => ({ v: h, s: 'head' as const })))

@@ -166,7 +166,7 @@ export interface ProjectIssueQuery {
   dateField?: 'created_on' | 'start_date'
 }
 
-// Semua ticket (terbuka dan tertutup) di proyek dan subproject-nya untuk laporan SLA.
+// Semua task (terbuka dan tertutup) di proyek dan subproject-nya untuk laporan SLA.
 export async function listProjectIssues(
   cfg: RmConfig,
   fetchFn: FetchFn,
@@ -181,7 +181,7 @@ export async function listProjectIssues(
     const json = (await request(cfg, fetchFn, 'GET', '/issues.json', query)) as { issues?: unknown[]; total_count?: number } | null
     if (!json || !Array.isArray(json.issues)) throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat daftar task.')
     const total = typeof json.total_count === 'number' ? json.total_count : out.length + json.issues.length
-    if (total > q.maxIssues) throw new AppError('INVALID', `Ada ${total} ticket pada periode ini (batas ${q.maxIssues}). Perkecil rentang tanggal.`)
+    if (total > q.maxIssues) throw new AppError('INVALID', `Ada ${total} task pada periode ini (batas ${q.maxIssues}). Perkecil rentang tanggal.`)
     for (const raw of json.issues) {
       const i = normalizeIssue(raw, meId)
       if (i) out.push(i)

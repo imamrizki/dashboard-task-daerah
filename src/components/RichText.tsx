@@ -1,5 +1,5 @@
 // Menampilkan teks Textile Redmine (deskripsi, catatan) sebagai elemen React. Tidak memakai innerHTML.
-// Gambar !nama.png! diambil dari lampiran ticket lewat proses utama; gambar dari URL luar tidak dimuat (ditampilkan sebagai tautan).
+// Gambar !nama.png! diambil dari lampiran task lewat proses utama; gambar dari URL luar tidak dimuat (ditampilkan sebagai tautan).
 import { Image as ImageIcon } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { isPreviewableImage } from '../../shared/redmine'
@@ -166,7 +166,7 @@ function renderInline(nodes: Inline[], ctx: Ctx): ReactNode[] {
           return ctx.images === 'file' ? <AttachmentFile key={i} a={a} /> : <AttachmentImage key={i} a={a} alt={n.alt} />
         if (/^https?:\/\//i.test(n.src)) return <ExtLink key={i} href={n.src}>{`[gambar] ${n.alt}`}</ExtLink>
         return (
-          <span key={i} className="muted" title="Lampiran tidak ditemukan di ticket ini">
+          <span key={i} className="muted" title="Lampiran tidak ditemukan di task ini">
             [gambar: {n.src}]
           </span>
         )

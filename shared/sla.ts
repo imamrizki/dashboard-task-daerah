@@ -1,4 +1,4 @@
-// Perhitungan SLA ticket sesuai "Aturan SLA Penanganan Request / Issue V-TAX Implementation" v1.1 (13 Nov 2026).
+// Perhitungan SLA task sesuai "Aturan SLA Penanganan Request / Issue V-TAX Implementation" v1.1 (13 Nov 2026).
 // Logika murni (tanpa Electron/DOM): dipakai renderer dan main process, diuji di sla.test.ts.
 //
 // Tafsiran yang dipakai (pedoman belum mengatur, bisa disesuaikan di sini):

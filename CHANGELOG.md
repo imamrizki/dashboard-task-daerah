@@ -4,6 +4,11 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.19 · 2026-12-08
+
+- **Istilah "ticket" diganti "task" di semua halaman**, termasuk Laporan SLA, Laporan Poin, ekspor Excel kedua laporan,
+  dan pesan galat, agar seragam dengan menu lain.
+
 ## 2.1.18 · 2026-12-08
 
 - **Nomor task bisa diklik di semua menu** (Dashboard, Tugas, Rincian Poin, Laporan SLA/Poin, related issue) untuk

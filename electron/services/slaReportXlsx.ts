@@ -18,7 +18,7 @@ const dateCell = (iso: string | null): Cell => ({ v: d(iso), s: 'date' })
 const timeCell = (iso: string | null): Cell => ({ v: d(iso), s: 'datetime' })
 const round = (n: number | null) => (n === null ? null : Math.round(n))
 
-const SCOPE_LABEL = { all: 'Semua ticket', mine: 'Task saya' } as const
+const SCOPE_LABEL = { all: 'Semua task', mine: 'Task saya' } as const
 
 function fmtDay(iso: string): string {
   const t = d(iso)
@@ -64,7 +64,7 @@ function regionSheet(name: string, project: string, rows: ReportRow[], report: S
 
   out.push([{ v: project, s: 'title' }])
   out.push([
-    { v: `Laporan SLA · ${fmtDay(report.from)} s/d ${fmtDay(report.to)} (Created Date) · ${SCOPE_LABEL[report.scope]} · ${rows.length} ticket`, s: 'muted' }
+    { v: `Laporan SLA · ${fmtDay(report.from)} s/d ${fmtDay(report.to)} (Created Date) · ${SCOPE_LABEL[report.scope]} · ${rows.length} task`, s: 'muted' }
   ])
   out.push([])
 
@@ -97,7 +97,7 @@ function regionSheet(name: string, project: string, rows: ReportRow[], report: S
     const g = out.length
     const breaches = list.reduce((n, r) => n + r.breaches, 0)
     const failed = list.reduce((n, r) => n + r.testFailed, 0)
-    const label = `${KIND_LABEL[kind]} — ${list.length} ticket${kind === 'other' ? ' (tanpa SLA)' : ` · ${breaches} pelanggaran · ${failed} Test Failed`}`
+    const label = `${KIND_LABEL[kind]} — ${list.length} task${kind === 'other' ? ' (tanpa SLA)' : ` · ${breaches} pelanggaran · ${failed} Test Failed`}`
     out.push([{ v: label, s: 'group' }, ...Array.from({ length: width - 1 }, () => ({ v: null, s: 'group' as const }))])
     merges.push(`${cellRef(0, g)}:${cellRef(width - 1, g)}`)
     list.forEach((r, n) => {
@@ -151,15 +151,15 @@ function summarySheet(report: SlaReport, sheetName: string): SheetSpec {
   out.push([{ v: `Proyek ${report.project} · Created Date ${fmtDay(report.from)} s/d ${fmtDay(report.to)} · ${SCOPE_LABEL[report.scope]}`, s: 'muted' }])
   out.push([
     {
-      v: `Dibuat ${new Date(report.generatedAt).toLocaleString('id-ID')} · ${report.rows.length} ticket · ${report.groups.length} daerah${
-        report.missingLogs > 0 ? ` · ${report.missingLogs} ticket tanpa riwayat (SLA tidak dihitung)` : ''
+      v: `Dibuat ${new Date(report.generatedAt).toLocaleString('id-ID')} · ${report.rows.length} task · ${report.groups.length} daerah${
+        report.missingLogs > 0 ? ` · ${report.missingLogs} task tanpa riwayat (SLA tidak dihitung)` : ''
       }`,
       s: 'muted'
     }
   ])
   out.push([])
 
-  // Tabel 1: per daerah. Tiap jenis tracker: Ticket, Pelanggaran, Test Failed.
+  // Tabel 1: per daerah. Tiap jenis tracker: Task, Pelanggaran, Test Failed.
   const t1 = out.length
   const h1: Cell[] = [{ v: 'Project/Daerah', s: 'head' }]
   const h2: Cell[] = [{ v: null, s: 'head' }]
@@ -167,11 +167,11 @@ function summarySheet(report: SlaReport, sheetName: string): SheetSpec {
   let col = 1
   for (const k of SUM_KINDS) {
     h1.push({ v: KIND_LABEL[k], s: 'head' }, { v: null, s: 'head' }, { v: null, s: 'head' })
-    h2.push({ v: 'Ticket', s: 'head' }, { v: 'Pelanggaran', s: 'head' }, { v: 'Test Failed', s: 'head' })
+    h2.push({ v: 'Task', s: 'head' }, { v: 'Pelanggaran', s: 'head' }, { v: 'Test Failed', s: 'head' })
     merges.push(`${cellRef(col, t1)}:${cellRef(col + 2, t1)}`)
     col += 3
   }
-  for (const h of ['Lainnya (ticket)', 'Total Ticket', 'Total Pelanggaran', 'Ticket Lewat SLA', 'Jumlah Test Failed']) {
+  for (const h of ['Lainnya (task)', 'Total Task', 'Total Pelanggaran', 'Task Lewat SLA', 'Jumlah Test Failed']) {
     h1.push({ v: h, s: 'head' })
     h2.push({ v: null, s: 'head' })
     merges.push(`${cellRef(col, t1)}:${cellRef(col, t1 + 1)}`)
@@ -215,7 +215,7 @@ function summarySheet(report: SlaReport, sheetName: string): SheetSpec {
   const chartCol = 6
   out.push([{ v: 'Batas SLA vs rata-rata waktu aktual per tahapan (menit kerja)', s: 'bold' }])
   out.push([
-    { v: 'Hanya tahapan yang sudah selesai dan tidak dilewati. Batas tahap In Progress adalah rata-rata batas tiap ticket (mengikuti estimasi).', s: 'muted' }
+    { v: 'Hanya tahapan yang sudah selesai dan tidak dilewati. Batas tahap In Progress adalah rata-rata batas tiap task (mengikuti estimasi).', s: 'muted' }
   ])
   for (const kind of SUM_KINDS as SlaKind[]) {
     const list = report.stageAvg.filter((x) => x.kind === kind)

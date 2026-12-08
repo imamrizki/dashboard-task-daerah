@@ -1,5 +1,5 @@
 // Pengurai Textile (format teks Redmine) menjadi pohon node sederhana. Renderer membangun elemen React dari pohon ini,
-// jadi tidak ada HTML mentah yang disisipkan (aman dari skrip di isi ticket). Mendukung subset yang dipakai sehari-hari:
+// jadi tidak ada HTML mentah yang disisipkan (aman dari skrip di isi task). Mendukung subset yang dipakai sehari-hari:
 // h1.–h6., p., bq., kutipan "> ", daftar * / # bertingkat, tabel |a|b|, <pre>, serta inline *tebal*, _miring_, +garis bawah+,
 // -coret-, @kode@, ??kutipan??, ^sup^, ~sub~, "teks":url, URL polos, !gambar!, dan rujukan #123.
 

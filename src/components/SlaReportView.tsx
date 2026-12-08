@@ -10,7 +10,7 @@ const KINDS: SlaKind[] = ['support', 'bug', 'dev']
 
 function progressText(p: ReportProgress | null): string {
   if (!p) return 'Menyiapkan…'
-  if (p.phase === 'issues') return p.total ? `Mengambil daftar ticket ${p.done}/${p.total}…` : 'Mengambil daftar ticket…'
+  if (p.phase === 'issues') return p.total ? `Mengambil daftar task ${p.done}/${p.total}…` : 'Mengambil daftar task…'
   if (p.phase === 'logs') return `Mengambil riwayat ${p.done}/${p.total}${p.cached ? ` (${p.cached} dari cache)` : ''}…`
   return 'Menghitung SLA…'
 }
@@ -77,7 +77,7 @@ export function SlaReportView() {
         <label>
           Cakupan
           <select value={scope} onChange={(e) => setReq({ scope: e.target.value as ReportRequest['scope'] })} disabled={busy}>
-            <option value="all">Semua ticket</option>
+            <option value="all">Semua task</option>
             <option value="mine">Task saya</option>
           </select>
         </label>
@@ -113,7 +113,7 @@ export function SlaReportView() {
       )}
       {!report && !busy && !error && (
         <p className="hint">
-          Laporan mengambil semua ticket di proyek induk dan subproject-nya (per daerah) yang dibuat pada rentang tanggal, lalu mengambil riwayat tiap ticket.
+          Laporan mengambil semua task di proyek induk dan subproject-nya (per daerah) yang dibuat pada rentang tanggal, lalu mengambil riwayat tiap task.
           Riwayat disimpan di cache, jadi penyusunan berikutnya lebih cepat. Perhitungan mengikuti pedoman: aturan pribadi &quot;kerjakan satu per
           satu&quot; dan &quot;Assigned → In Progress sejak di-assign ke saya&quot; tidak dipakai. Ketentuan tambahan yang ikut berlaku: waktu di status
           jeda (Pengaturan → Aturan SLA) tidak dihitung, dan Test-Passed → Deployed dihitung sejak Tanggal/Jam Deploy (belum dihitung bila jadwal
@@ -124,13 +124,13 @@ export function SlaReportView() {
       {report && (
         <div className="report-body">
           <p className="muted small">
-            {report.rows.length} ticket · {report.groups.length} daerah · {totals.breaches} pelanggaran pada {totals.breachedTickets} ticket ·{' '}
+            {report.rows.length} task · {report.groups.length} daerah · {totals.breaches} pelanggaran pada {totals.breachedTickets} task ·{' '}
             {totals.testFailed} Test Failed
-            {report.missingLogs > 0 && <span className="text-bad"> · {report.missingLogs} ticket tanpa riwayat (SLA tidak dihitung)</span>}
+            {report.missingLogs > 0 && <span className="text-bad"> · {report.missingLogs} task tanpa riwayat (SLA tidak dihitung)</span>}
             {report.unscheduled > 0 && (
-              <span title="Ticket Test-Passed tanpa Tanggal Deploy: tahap Test-Passed → Deployed belum dihitung sampai jadwal deploy diisi">
+              <span title="Task Test-Passed tanpa Tanggal Deploy: tahap Test-Passed → Deployed belum dihitung sampai jadwal deploy diisi">
                 {' '}
-                · {report.unscheduled} ticket Test-Passed belum dijadwalkan deploy
+                · {report.unscheduled} task Test-Passed belum dijadwalkan deploy
               </span>
             )}
           </p>
@@ -177,7 +177,7 @@ export function SlaReportView() {
             />
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Urutkan">
               <option value="breach">Pelanggaran terbanyak</option>
-              <option value="tickets">Ticket terbanyak</option>
+              <option value="tickets">Task terbanyak</option>
               <option value="name">Nama daerah</option>
             </select>
           </div>
@@ -193,15 +193,15 @@ export function SlaReportView() {
                     </th>
                   ))}
                   <th rowSpan={2}>Lainnya</th>
-                  <th rowSpan={2}>Total ticket</th>
+                  <th rowSpan={2}>Total task</th>
                   <th rowSpan={2}>Pelanggaran</th>
-                  <th rowSpan={2}>Ticket lewat</th>
+                  <th rowSpan={2}>Task lewat</th>
                   <th rowSpan={2}>Test Failed</th>
                 </tr>
                 <tr>
                   {KINDS.map((k) => (
                     <Fragment key={k}>
-                      <th>Ticket</th>
+                      <th>Task</th>
                       <th>Langgar</th>
                     </Fragment>
                   ))}
@@ -233,7 +233,7 @@ export function SlaReportView() {
                         <tr className="report-detail">
                           <td colSpan={2 + KINDS.length * 2 + 4}>
                             {rows.length === 0 ? (
-                              <span className="muted small">Tidak ada ticket yang melewati SLA.</span>
+                              <span className="muted small">Tidak ada task yang melewati SLA.</span>
                             ) : (
                               <ul>
                                 {rows.map((r) => (
