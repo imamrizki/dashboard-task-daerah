@@ -40,6 +40,8 @@ const api: Api = {
     drives: () => invoke('local:drives'),
     mkdir: (path) => invoke('local:mkdir', path),
     rename: (from, name) => invoke('local:rename', from, name),
+    move: (paths, dest) => invoke('local:move', paths, dest),
+    copy: (paths, dest) => invoke('local:copy', paths, dest),
     trash: (paths) => invoke('local:trash', paths),
     open: (path) => invoke('local:open', path)
   },
@@ -55,6 +57,7 @@ const api: Api = {
     rename: (sid, from, to) => invoke('sftp:rename', sid, from, to),
     remove: (sid, paths) => invoke('sftp:remove', sid, paths),
     chmod: (sid, path, mode) => invoke('sftp:chmod', sid, path, mode),
+    copy: (sid, paths, dest) => invoke('sftp:copy', sid, paths, dest),
     chown: (sid, path, owner, group) => invoke('sftp:chown', sid, path, owner, group),
     download: (sid, remote) => invoke('sftp:download', sid, remote),
     upload: (sid, dir, paths) => invoke('sftp:upload', sid, dir, paths),

@@ -5,6 +5,7 @@ import { pipeline } from 'node:stream/promises'
 import type { Client, SFTPWrapper } from 'ssh2'
 import type { Readable } from 'node:stream'
 import type { SftpEntry, SftpEvent, SftpListing, SftpSession, SftpTransfer, SftpTransferOp, TransferSummary } from '../../shared/types'
+import { copyName, shellQuote } from '../../shared/copyName'
 import { AppError } from './errors'
 import { BAD_WIN_NAME } from './localFs'
 import { connectSsh, type ConnectOpts, type KnownHostsStore } from './ssh'
@@ -306,6 +307,57 @@ export class SftpManager {
       // SFTP chown selalu membawa pasangan uid+gid, jadi nilai yang tidak diubah diambil dari kondisi sekarang.
       const cur = await call<{ uid: number; gid: number }>((cb) => session.sftp.stat(p, cb))
       await call((cb) => session.sftp.chown(p, uid ?? cur.uid, gid ?? cur.gid, cb))
+    })
+  }
+
+  // Salin di server (Ctrl+C lalu Ctrl+V di panel server). SFTP tidak punya perintah salin, jadi memakai `cp -a`
+  // lewat koneksi SSH yang sama. Di folder yang sama dibuat "nama (salinan)"; di folder lain nama yang ada tidak ditimpa.
+  copyTo(sid: string, paths: string[], destDir: string): Promise<{ copied: string[] }> {
+    return guard(async () => {
+      const s = this.get(sid)
+      if (!Array.isArray(paths) || paths.length === 0 || paths.length > 500) throw new AppError('INVALID', 'Daftar berkas tidak valid.')
+      const dest = posix.normalize(cleanPath(destDir))
+      if (!dest.startsWith('/')) throw new AppError('INVALID', 'Folder tujuan harus path absolut.')
+      const taken = new Set((await call<{ filename: string }[]>((cb) => s.sftp.readdir(dest, cb))).map((e) => e.filename))
+      const copied: string[] = []
+      for (const raw of paths) {
+        const src = posix.normalize(cleanPath(raw))
+        if (!src.startsWith('/') || src === '/') throw new AppError('INVALID', 'Path sumber tidak valid.')
+        if (dest === src || dest.startsWith(src + '/')) throw new AppError('INVALID', `"${posix.basename(src)}" tidak bisa disalin ke dalam dirinya sendiri.`)
+        let name = posix.basename(src)
+        if (taken.has(name)) {
+          if (posix.dirname(src) !== dest) throw new AppError('SFTP', `"${name}" sudah ada di ${dest}.`)
+          const st = await call<{ isDirectory(): boolean }>((cb) => s.sftp.lstat(src, cb))
+          name = copyName(name, (n) => taken.has(n), st.isDirectory())
+        }
+        await this.exec(s.conn, `cp -a -- ${shellQuote(src)} ${shellQuote(posix.join(dest, name))}`)
+        taken.add(name)
+        copied.push(name)
+      }
+      return { copied }
+    })
+  }
+
+  // Menjalankan satu perintah lewat SSH; galat membawa stderr dari server.
+  private exec(conn: Client, cmd: string, timeoutMs = 10 * 60_000): Promise<void> {
+    return new Promise((resolve, reject) => {
+      conn.exec(cmd, (err, stream) => {
+        if (err) return reject(new AppError('SFTP', 'Server tidak mengizinkan menjalankan perintah, jadi salin di server tidak tersedia.'))
+        let stderr = ''
+        const timer = setTimeout(() => {
+          stream.close()
+          reject(new AppError('SFTP', 'Salin di server terlalu lama dan dihentikan.'))
+        }, timeoutMs)
+        stream.on('data', () => {})
+        stream.stderr.on('data', (d: Buffer) => {
+          if (stderr.length < 2000) stderr += d.toString()
+        })
+        stream.on('close', (code: number | null) => {
+          clearTimeout(timer)
+          if (code === 0) resolve()
+          else reject(new AppError('SFTP', stderr.trim() || `Perintah gagal (kode ${code ?? '?'}).`))
+        })
+      })
     })
   }
 

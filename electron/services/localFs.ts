@@ -2,8 +2,9 @@
 // Renderer tidak pernah membaca isi berkas lokal; transfer dilakukan langsung oleh proses utama (lihat SftpManager).
 import { existsSync, promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, extname, isAbsolute, join, parse, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, parse, resolve, sep } from 'node:path'
 import type { LocalEntry, LocalListing } from '../../shared/types'
+import { copyName } from '../../shared/copyName'
 import { AppError } from './errors'
 
 // Berkas yang bisa menjalankan kode bila "dibuka": tidak dibuka dari aplikasi ini.
@@ -92,6 +93,67 @@ export async function rename(from: string, name: string): Promise<void> {
   } catch (e) {
     throw fsError(e, src)
   }
+}
+
+// Pindahkan berkas/folder ke folder lain (seret ke baris folder di panel lokal). Berhenti di galat pertama;
+// yang sudah dipindah tetap dipindah. Nama yang sudah ada di tujuan tidak ditimpa.
+export async function move(paths: string[], destDir: string): Promise<{ moved: number }> {
+  if (!Array.isArray(paths) || paths.length === 0 || paths.length > 500) throw new AppError('INVALID', 'Daftar berkas tidak valid.')
+  const dest = abs(destDir, 'Folder tujuan')
+  const lower = (p: string) => p.toLowerCase()
+  let moved = 0
+  for (const raw of paths) {
+    const src = abs(raw)
+    if (isRoot(src)) throw new AppError('INVALID', 'Drive tidak bisa dipindahkan.')
+    if (lower(dirname(src)) === lower(dest)) continue // sudah di folder tujuan
+    if (lower(dest) === lower(src) || lower(dest).startsWith(lower(src) + sep))
+      throw new AppError('INVALID', `"${basename(src)}" tidak bisa dipindahkan ke dalam dirinya sendiri.`)
+    const target = join(dest, basename(src))
+    if (existsSync(target)) throw new AppError('LOCAL', `"${basename(src)}" sudah ada di ${dest}.`)
+    try {
+      await fs.rename(src, target)
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'EXDEV') throw new AppError('LOCAL', 'Tidak bisa memindahkan antar-drive.')
+      throw fsError(e, src)
+    }
+    moved++
+  }
+  return { moved }
+}
+
+// Salin berkas/folder (Ctrl+C lalu Ctrl+V di panel lokal). Di folder yang sama dibuat "nama (salinan)";
+// di folder lain nama yang sudah ada tidak ditimpa. Mengembalikan nama hasil salinan.
+export async function copy(paths: string[], destDir: string): Promise<{ copied: string[] }> {
+  if (!Array.isArray(paths) || paths.length === 0 || paths.length > 500) throw new AppError('INVALID', 'Daftar berkas tidak valid.')
+  const dest = abs(destDir, 'Folder tujuan')
+  const lower = (p: string) => p.toLowerCase()
+  let taken: Set<string>
+  try {
+    taken = new Set((await fs.readdir(dest)).map(lower))
+  } catch (e) {
+    throw fsError(e, dest)
+  }
+  const copied: string[] = []
+  for (const raw of paths) {
+    const src = abs(raw)
+    if (isRoot(src)) throw new AppError('INVALID', 'Drive tidak bisa disalin.')
+    if (lower(dest) === lower(src) || lower(dest).startsWith(lower(src) + sep))
+      throw new AppError('INVALID', `"${basename(src)}" tidak bisa disalin ke dalam dirinya sendiri.`)
+    let name = basename(src)
+    if (taken.has(lower(name))) {
+      if (lower(dirname(src)) !== lower(dest)) throw new AppError('LOCAL', `"${name}" sudah ada di ${dest}.`)
+      const isDir = (await fs.stat(src).catch(() => null))?.isDirectory() ?? false
+      name = copyName(name, (n) => taken.has(lower(n)), isDir)
+    }
+    try {
+      await fs.cp(src, join(dest, name), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true })
+    } catch (e) {
+      throw fsError(e, src)
+    }
+    taken.add(lower(name))
+    copied.push(name)
+  }
+  return { copied }
 }
 
 // Hapus ke Recycle Bin (bisa dikembalikan), bukan hapus permanen.

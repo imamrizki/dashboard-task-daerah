@@ -42,6 +42,8 @@ export const DRAG_MIME = 'application/x-dashboard-fm'
 // Panel asal seretan yang sedang berjalan (null = tidak ada / dari luar aplikasi). Saat dragover data seret tidak bisa dibaca,
 // jadi panel asal tidak boleh menyala sebagai tujuan.
 let dragSide: Side | null = null
+// Nama yang sedang diseret (untuk menolak folder yang ikut diseret sebagai tujuan di panel yang sama).
+let dragNames: string[] = []
 
 export interface PaneProps {
   side: Side
@@ -65,25 +67,34 @@ export interface PaneProps {
   onPathSubmit: (v: string) => void
   onKey: (e: KeyboardEvent) => void
   // Seret dari panel lain (nama-nama di panel asal) atau dari Explorer (path lokal).
-  onDropFrom: (from: Side, names: string[]) => void
-  onDropFiles?: (paths: string[]) => void
+  // into: dilepas di baris folder (nama folder di panel ini, '..' = folder induk); tanpa into = folder yang sedang dibuka.
+  onDropFrom: (from: Side, names: string[], into?: string) => void
+  onDropFiles?: (paths: string[], into?: string) => void
+  // Seret di panel yang sama ke baris folder (atau '..'): pindahkan ke folder itu.
+  onMoveInto: (names: string[], into: string) => void
+  // Nama yang sedang dipotong (Ctrl+X) di folder ini: ditampilkan redup.
+  cut?: string[]
 }
 
 export function FilePane(p: PaneProps) {
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false })
   const [anchor, setAnchor] = useState<string | null>(null)
   const [dropping, setDropping] = useState(false)
+  // Baris folder yang sedang jadi tujuan seret ('..' = folder induk).
+  const [dropRow, setDropRow] = useState<string | null>(null)
   // dragenter/dragleave juga terpicu di setiap elemen anak; hitung kedalamannya agar penanda tidak berkedip atau tertinggal.
   const depth = useRef(0)
   const resetDrop = () => {
     depth.current = 0
     setDropping(false)
+    setDropRow(null)
   }
 
   // Seret dibatalkan (Esc, dilepas di luar panel, atau keluar jendela): pastikan penanda hilang.
   useEffect(() => {
     const end = () => {
       dragSide = null
+      dragNames = []
       resetDrop()
     }
     const leaveWindow = (e: globalThis.DragEvent) => {
@@ -159,9 +170,57 @@ export function FilePane(p: PaneProps) {
     const names = p.sel.has(name) ? [...p.sel] : [name]
     if (!p.sel.has(name)) p.onSel(new Set([name]))
     e.dataTransfer.setData(DRAG_MIME, JSON.stringify({ side: p.side, names }))
-    e.dataTransfer.effectAllowed = 'copy'
+    e.dataTransfer.effectAllowed = 'copyMove'
     dragSide = p.side
+    dragNames = names
   }
+
+  // Baris folder sebagai tujuan: dari panel ini (pindah; bukan folder yang ikut diseret), dari panel seberang, atau dari Explorer.
+  const rowAccepts = (e: DragEvent, name: string) => {
+    const t = e.dataTransfer.types
+    if (t.includes(DRAG_MIME)) return dragSide !== p.side || !dragNames.includes(name)
+    return t.includes('Files') && dragSide === null && !!p.onDropFiles
+  }
+
+  const rowDrag = (name: string) => ({
+    onDragOver: (e: DragEvent) => {
+      if (!rowAccepts(e, name)) {
+        // Tetap di panel yang sama: bukan tujuan yang sah (panel sendiri tidak menerima seretan dari dirinya).
+        if (dropRow === name) setDropRow(null)
+        return
+      }
+      e.preventDefault()
+      e.stopPropagation()
+      e.dataTransfer.dropEffect = dragSide === p.side ? 'move' : 'copy'
+      if (dropRow !== name) setDropRow(name)
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setDropRow((r) => (r === name ? null : r))
+    },
+    onDrop: (e: DragEvent) => {
+      if (!rowAccepts(e, name)) return
+      e.preventDefault()
+      e.stopPropagation()
+      const same = dragSide === p.side
+      dragSide = null
+      dragNames = []
+      resetDrop()
+      const raw = e.dataTransfer.getData(DRAG_MIME)
+      if (raw) {
+        try {
+          const d = JSON.parse(raw) as { side: Side; names: string[] }
+          if (!Array.isArray(d.names) || d.names.length === 0) return
+          if (same) p.onMoveInto(d.names, name)
+          else p.onDropFrom(d.side, d.names, name)
+        } catch {
+          /* data seret tidak dikenal */
+        }
+        return
+      }
+      const paths = [...e.dataTransfer.files].map((f) => window.api.files.pathFor(f)).filter(Boolean)
+      if (paths.length) p.onDropFiles?.(paths, name)
+    }
+  })
 
   const accepts = (e: DragEvent) => {
     const t = e.dataTransfer.types
@@ -222,7 +281,7 @@ export function FilePane(p: PaneProps) {
       }}
       onDrop={onDrop}
     >
-      {dropping && (
+      {dropping && !dropRow && (
         <div className="fm2-drop" aria-hidden="true">
           <span>
             {remote ? 'Lepas untuk mengunggah ke' : 'Lepas untuk mengunduh ke'}
@@ -261,7 +320,7 @@ export function FilePane(p: PaneProps) {
           </thead>
           <tbody>
             {p.canUp && (
-              <tr onDoubleClick={p.onUp} onClick={() => p.onSel(new Set())}>
+              <tr onDoubleClick={p.onUp} onClick={() => p.onSel(new Set())} className={dropRow === '..' ? 'drop-into' : ''} {...rowDrag('..')}>
                 <td colSpan={cols}>
                   <span className="fm2-cell">
                     <CornerLeftUp className="ico-dir" /> ..
@@ -272,13 +331,16 @@ export function FilePane(p: PaneProps) {
             {rows.map((en) => (
               <tr
                 key={en.name}
-                className={p.sel.has(en.name) ? 'selected' : ''}
+                className={`${p.sel.has(en.name) ? 'selected' : ''} ${dropRow === en.name ? 'drop-into' : ''} ${p.cut?.includes(en.name) ? 'cut' : ''}`}
+                title={dropRow === en.name ? (dragSide === p.side ? `Pindahkan ke ${en.name}` : `Lepas ke folder ${en.name}`) : undefined}
+                {...(en.dir ? rowDrag(en.name) : {})}
                 onClick={(e) => click(e, en.name)}
                 onDoubleClick={() => p.onOpen(en)}
                 draggable
                 onDragStart={(e) => onDragStart(e, en.name)}
                 onDragEnd={() => {
                   dragSide = null
+                  dragNames = []
                 }}
               >
                 <td className="fm2-name">

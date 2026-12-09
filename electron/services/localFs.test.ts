@@ -70,3 +70,42 @@ describe('panel lokal', () => {
     expect(await codeOf(L.open(join(tmp, 'x.txt'), async () => 'gagal'))).toBe('LOCAL')
   })
 })
+
+describe('pindah lokal (seret ke folder)', () => {
+  it('memindahkan folder beserta isinya ke folder tujuan', async () => {
+    mkdirSync(join(tmp, '1671'))
+    writeFileSync(join(tmp, '1671', 'a.php'), 'x')
+    mkdirSync(join(tmp, 'airbawahtanah'))
+    expect(await L.move([join(tmp, '1671')], join(tmp, 'airbawahtanah'))).toEqual({ moved: 1 })
+    expect(existsSync(join(tmp, 'airbawahtanah', '1671', 'a.php'))).toBe(true)
+    expect(existsSync(join(tmp, '1671'))).toBe(false)
+  })
+  it('menolak memindahkan folder ke dalam dirinya sendiri dan menimpa nama yang ada', async () => {
+    mkdirSync(join(tmp, 'a', 'b'), { recursive: true })
+    expect(await codeOf(L.move([join(tmp, 'a')], join(tmp, 'a', 'b')))).toBe('INVALID')
+    mkdirSync(join(tmp, 'c', 'x'), { recursive: true })
+    mkdirSync(join(tmp, 'x'))
+    expect(await codeOf(L.move([join(tmp, 'x')], join(tmp, 'c')))).toBe('LOCAL')
+    expect(existsSync(join(tmp, 'x'))).toBe(true)
+  })
+})
+
+describe('salin lokal (Ctrl+C / Ctrl+V)', () => {
+  it('menyalin folder ke folder lain beserta isinya; sumber tetap ada', async () => {
+    mkdirSync(join(tmp, 'src', 'sub'), { recursive: true })
+    writeFileSync(join(tmp, 'src', 'sub', 'a.txt'), 'x')
+    mkdirSync(join(tmp, 'dst'))
+    expect(await L.copy([join(tmp, 'src')], join(tmp, 'dst'))).toEqual({ copied: ['src'] })
+    expect(existsSync(join(tmp, 'dst', 'src', 'sub', 'a.txt'))).toBe(true)
+    expect(existsSync(join(tmp, 'src', 'sub', 'a.txt'))).toBe(true)
+  })
+  it('di folder yang sama menjadi "(salinan)"; di folder lain tidak menimpa', async () => {
+    writeFileSync(join(tmp, 'a.php'), 'x')
+    expect(await L.copy([join(tmp, 'a.php')], tmp)).toEqual({ copied: ['a (salinan).php'] })
+    expect(await L.copy([join(tmp, 'a.php')], tmp)).toEqual({ copied: ['a (salinan 2).php'] })
+    mkdirSync(join(tmp, 'd'))
+    writeFileSync(join(tmp, 'd', 'a.php'), 'lama')
+    expect(await codeOf(L.copy([join(tmp, 'a.php')], join(tmp, 'd')))).toBe('LOCAL')
+    expect(await codeOf(L.copy([join(tmp, 'd')], join(tmp, 'd')))).toBe('INVALID')
+  })
+})

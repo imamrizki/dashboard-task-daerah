@@ -4,6 +4,16 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.21 · 2026-12-09
+
+- **Seret ke folder di file manager:** berkas/folder bisa diseret ke baris folder di panel yang sama untuk memindahkannya
+  ke folder itu (baris `..` = ke folder induk), di panel lokal maupun server. Melepas di baris folder panel seberang
+  langsung mengunggah/mengunduh ke dalam folder itu. Folder tujuan disorot saat diseret di atasnya.
+- **Salin, Potong, Tempel di file manager** (Ctrl+C, Ctrl+X, Ctrl+V, juga tombol di toolbar). Di panel yang sama: salin
+  menggandakan (di folder yang sama menjadi "nama (salinan)"), potong memindahkan. Antarpanel: salin = unggah/unduh,
+  potong = transfer lalu sumbernya dihapus (lokal ke Recycle Bin) bila semua berhasil. Item yang dipotong tampil redup.
+  Salin di server memakai `cp -a` lewat SSH.
+
 ## 2.1.20 · 2026-12-08
 
 - **File manager server dibuka di jendela tersendiri**, seperti aplikasi baru, sehingga beberapa server bisa dibuka

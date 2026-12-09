@@ -1,13 +1,17 @@
 // File manager dua panel seperti WinSCP: kiri folder lokal, kanan folder server.
-// Transfer hanya lewat seret baris dari satu panel ke panel lain (juga seret berkas dari Explorer ke panel server).
+// Transfer lewat seret baris dari satu panel ke panel lain (juga dari Explorer ke panel server); lepas di baris folder
+// = langsung ke folder itu. Seret ke baris folder di panel yang sama = pindahkan ke folder itu.
 // Transfer berjalan di belakang; progresnya tampil di antrean di bawah, dan panel tujuan dimuat ulang saat selesai.
 import {
+  ClipboardPaste,
+  Copy,
   ExternalLink,
   FilePlus,
   FolderOpen,
   FolderPlus,
   HardDrive,
   Monitor,
+  Scissors,
   Server,
   Shield,
   SquarePen,
@@ -68,6 +72,8 @@ export function FileManager({ target }: { target: FmTarget }) {
   const [creds, setCreds] = useState({ username: '', password: '', privateKeyPath: '', passphrase: '', save: true })
   const [active, setActive] = useState<Side>('remote')
   const [notice, setNotice] = useState<string | null>(null)
+  // Papan klip file manager (hanya di jendela ini).
+  const [clip, setClip] = useState<{ side: Side; dir: string; names: string[]; cut: boolean } | null>(null)
 
   // Panel server (kanan).
   const [dir, setDir] = useState('/')
@@ -237,35 +243,134 @@ export function FileManager({ target }: { target: FmTarget }) {
     if (r.failed.length) setNotice(`Gagal ${what}: ${r.failed.map((f) => `${f.name} (${f.error})`).join('; ')}`)
   }
 
-  // ---- transfer ----
-  const uploadPaths = async (paths: string[]) => {
-    if (!sid || paths.length === 0) return
-    const clash = paths.map((p) => p.split(/[\\/]/).pop() ?? p).filter((n) => byName.has(n))
-    if (clash.length && !window.confirm(`Sudah ada di server dan akan ditimpa:\n\n${listOf(clash)}\n\nLanjutkan?`)) return
-    setNotice(null)
-    const to = dir
-    const r = await window.api.sftp.upload(sid, to, paths)
-    if (!r.ok) return showToast(r.message)
-    report('diunggah', r.data)
-    await load(sid, to, true, true)
+  // Folder tujuan seret: folder yang dibuka, subfolder (baris folder), atau induknya ('..').
+  const remoteInto = (into?: string) => (!into ? dir : into === '..' ? parentPath(dir) : joinPath(dir, into))
+  const localInto = (into?: string) => (!into ? ldir : into === '..' ? (lparent ?? ldir) : joinLocal(ldir, into))
+
+  // Nama yang sudah ada di folder tujuan (untuk konfirmasi timpa). Folder yang sedang dibuka memakai daftar yang sudah dimuat.
+  const remoteNames = async (to: string): Promise<Set<string>> => {
+    if (to === dir) return new Set(byName.keys())
+    const r = await window.api.sftp.list(sid, to)
+    return new Set(r.ok ? r.data.entries.map((e) => e.name) : [])
+  }
+  const localNames = async (to: string): Promise<Set<string>> => {
+    if (to === ldir) return new Set(lbyName.keys())
+    const r = await window.api.local.list(to)
+    return new Set(r.ok ? r.data.entries.map((e) => e.name) : [])
   }
 
-  const uploadNames = (names: string[]) => uploadPaths(names.map((n) => joinLocal(ldir, n)))
-
-  const downloadNames = async (names: string[]) => {
-    if (!sid || names.length === 0 || !ldir) return
-    const clash = names.filter((n) => lbyName.has(n))
-    if (clash.length && !window.confirm(`Sudah ada di ${ldir} dan akan ditimpa:\n\n${listOf(clash)}\n\nLanjutkan?`)) return
+  // ---- transfer ----
+  // Hasil true bila semua berkas berhasil (dipakai Potong+Tempel antarpanel untuk menghapus sumbernya).
+  const uploadPaths = async (paths: string[], into?: string): Promise<boolean> => {
+    if (!sid || paths.length === 0) return false
+    const to = remoteInto(into)
+    const have = await remoteNames(to)
+    const clash = paths.map((p) => p.split(/[\\/]/).pop() ?? p).filter((n) => have.has(n))
+    if (clash.length && !window.confirm(`Sudah ada di ${to} dan akan ditimpa:\n\n${listOf(clash)}\n\nLanjutkan?`)) return false
     setNotice(null)
-    const to = ldir
+    const r = await window.api.sftp.upload(sid, to, paths)
+    if (!r.ok) {
+      showToast(r.message)
+      return false
+    }
+    report('diunggah', r.data)
+    await load(sid, dir, true, true)
+    return r.data.failed.length === 0
+  }
+
+  const uploadNames = (names: string[], into?: string) => uploadPaths(names.map((n) => joinLocal(ldir, n)), into)
+
+  // from: folder server asal (bawaan folder yang dibuka; Tempel bisa dari folder lain).
+  const downloadNames = async (names: string[], into?: string, from = dir): Promise<boolean> => {
+    if (!sid || names.length === 0 || !ldir) return false
+    const to = localInto(into)
+    const have = await localNames(to)
+    const clash = names.filter((n) => have.has(n))
+    if (clash.length && !window.confirm(`Sudah ada di ${to} dan akan ditimpa:\n\n${listOf(clash)}\n\nLanjutkan?`)) return false
+    setNotice(null)
     const r = await window.api.sftp.downloadTo(
       sid,
-      names.map((n) => joinPath(dir, n)),
+      names.map((n) => joinPath(from, n)),
       to
     )
-    if (!r.ok) return showToast(r.message)
+    if (!r.ok) {
+      showToast(r.message)
+      return false
+    }
     report('diunduh', r.data)
-    await loadLocal(to, true, true)
+    await loadLocal(ldir, true, true)
+    return r.data.failed.length === 0
+  }
+
+  const itemsLabel = (names: string[]) => (names.length === 1 ? `"${names[0]}"` : `${names.length} item`)
+
+  // Pindahkan ke folder lain di panel yang sama (seret ke baris folder, atau Potong+Tempel). from: folder asal.
+  const moveLocal = async (names: string[], into?: string, from = ldir): Promise<boolean> => {
+    const to = localInto(into)
+    if (!ldir || to.toLowerCase() === from.toLowerCase()) return false
+    const ok = await run('Memindahkan…', () => window.api.local.move(names.map((n) => joinLocal(from, n)), to), `${itemsLabel(names)} dipindahkan ke ${baseName(to.replace(/\\/g, '/'))}`, true)
+    if (ok) setLsel(new Set())
+    await reloadLocal()
+    return ok
+  }
+
+  const moveRemote = async (names: string[], into?: string, from = dir): Promise<boolean> => {
+    const to = remoteInto(into)
+    if (!sid || to === from) return false
+    const have = await remoteNames(to)
+    const clash = names.filter((n) => have.has(n))
+    if (clash.length) {
+      showToast(`Sudah ada di ${to}: ${clash.slice(0, 3).join(', ')}${clash.length > 3 ? '…' : ''}`)
+      return false
+    }
+    let moved = 0
+    for (const n of names) {
+      if (!(await run('Memindahkan…', () => window.api.sftp.rename(sid, joinPath(from, n), joinPath(to, n))))) break
+      moved++
+    }
+    if (moved) showToast(`${moved === 1 ? `"${names[0]}"` : `${moved} item`} dipindahkan ke ${baseName(to)}`)
+    setSel(new Set())
+    await reload()
+    return moved === names.length
+  }
+
+  // ---- salin / potong / tempel (Ctrl+C, Ctrl+X, Ctrl+V) ----
+  // Panel yang sama: salin = gandakan, potong = pindahkan. Antarpanel: salin = unggah/unduh, potong = transfer lalu
+  // hapus sumbernya (lokal ke Recycle Bin) bila semua berhasil. Tempel ke folder yang sedang dibuka di panel aktif.
+  const putClip = (cut: boolean, side: Side = active) => {
+    const names = [...(side === 'local' ? lsel : sel)]
+    if (names.length === 0) return
+    setClip({ side, dir: side === 'local' ? ldir : dir, names, cut })
+    showToast(`${itemsLabel(names)} ${cut ? 'dipotong' : 'disalin'} · Ctrl+V di folder tujuan untuk menempel`)
+  }
+
+  const paste = async (side: Side = active) => {
+    if (!clip || !sid) return
+    const { names, cut, dir: from } = clip
+    if (clip.side === side) {
+      if (cut) {
+        if (await (side === 'local' ? moveLocal(names, undefined, from) : moveRemote(names, undefined, from))) setClip(null)
+        return
+      }
+      const ok =
+        side === 'local'
+          ? await run('Menyalin…', () => window.api.local.copy(names.map((n) => joinLocal(from, n)), ldir), `${itemsLabel(names)} disalin`, true)
+          : await run('Menyalin di server…', () => window.api.sftp.copy(sid, names.map((n) => joinPath(from, n)), dir), `${itemsLabel(names)} disalin`)
+      if (ok) await (side === 'local' ? reloadLocal() : reload())
+      return
+    }
+    // Antarpanel.
+    const done = clip.side === 'local' ? await uploadPaths(names.map((n) => joinLocal(from, n))) : await downloadNames(names, undefined, from)
+    if (!cut || !done) return
+    const removed =
+      clip.side === 'local'
+        ? await run('Menghapus sumber…', () => window.api.local.trash(names.map((n) => joinLocal(from, n))), undefined, true)
+        : await run('Menghapus sumber…', () => window.api.sftp.remove(sid, names.map((n) => joinPath(from, n))))
+    if (removed) {
+      setClip(null)
+      showToast(`${itemsLabel(names)} dipindahkan${clip.side === 'local' ? ' (sumber lokal ke Recycle Bin)' : ''}`)
+    }
+    await (clip.side === 'local' ? reloadLocal() : reload())
   }
 
   // ---- aksi server ----
@@ -365,7 +470,7 @@ export function FileManager({ target }: { target: FmTarget }) {
   }
 
   // Pintasan ala WinSCP: Enter buka, Backspace naik, F2 ganti nama, F7 folder baru, Delete/F8 hapus, Ctrl+A pilih semua,
-  // Ctrl+R muat ulang, Tab pindah panel.
+  // Ctrl+R muat ulang, Ctrl+C/Ctrl+X/Ctrl+V salin/potong/tempel, Tab pindah panel.
   const onKey = (side: Side) => (e: KeyboardEvent) => {
     const local = side === 'local'
     const list = local ? lentries : entries
@@ -404,6 +509,12 @@ export function FileManager({ target }: { target: FmTarget }) {
     } else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'r') {
       stop()
       void (local ? reloadLocal() : reload())
+    } else if ((e.ctrlKey || e.metaKey) && (k.toLowerCase() === 'c' || k.toLowerCase() === 'x')) {
+      stop()
+      putClip(k.toLowerCase() === 'x', side)
+    } else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'v') {
+      stop()
+      void paste(side)
     }
   }
 
@@ -496,6 +607,19 @@ export function FileManager({ target }: { target: FmTarget }) {
                   <SquarePen /> Edit
                 </button>
               )}
+              <button onClick={() => putClip(false)} disabled={actSel.length === 0} title="Salin (Ctrl+C)">
+                <Copy /> Salin
+              </button>
+              <button onClick={() => putClip(true)} disabled={actSel.length === 0} title="Potong (Ctrl+X)">
+                <Scissors /> Potong
+              </button>
+              <button
+                onClick={() => void paste()}
+                disabled={!clip}
+                title={clip ? `Tempel ${clip.names.length} item ke folder ${isLocal ? 'lokal' : 'server'} yang dibuka (Ctrl+V)` : 'Tempel (Ctrl+V)'}
+              >
+                <ClipboardPaste /> Tempel
+              </button>
               <button onClick={() => void rename()} disabled={!actOne} title="Ganti nama (F2)">
                 <TextCursorInput /> Ganti nama
               </button>
@@ -513,7 +637,7 @@ export function FileManager({ target }: { target: FmTarget }) {
                 <Trash2 /> Hapus
               </button>
               <span className="spacer" />
-              <span className="muted small">Seret berkas/folder ke panel seberang untuk unggah atau unduh</span>
+              <span className="muted small">Seret ke panel seberang untuk unggah/unduh · seret ke folder untuk memindahkan · Ctrl+C/X/V</span>
             </div>
 
             {notice && (
@@ -564,7 +688,9 @@ export function FileManager({ target }: { target: FmTarget }) {
                 onPathInput={setLpathInput}
                 onPathSubmit={(v) => void loadLocal(v)}
                 onKey={onKey('local')}
-                onDropFrom={(_from, names) => void downloadNames(names)}
+                onDropFrom={(_from, names, into) => void downloadNames(names, into)}
+                onMoveInto={(names, into) => void moveLocal(names, into)}
+                cut={clip?.cut && clip.side === 'local' && clip.dir === ldir ? clip.names : undefined}
               />
               <FilePane
                 side="remote"
@@ -589,8 +715,10 @@ export function FileManager({ target }: { target: FmTarget }) {
                 onPathInput={setPathInput}
                 onPathSubmit={(v) => void load(sid, v)}
                 onKey={onKey('remote')}
-                onDropFrom={(_from, names) => void uploadNames(names)}
-                onDropFiles={(paths) => void uploadPaths(paths)}
+                onDropFrom={(_from, names, into) => void uploadNames(names, into)}
+                onMoveInto={(names, into) => void moveRemote(names, into)}
+                cut={clip?.cut && clip.side === 'remote' && clip.dir === dir ? clip.names : undefined}
+                onDropFiles={(paths, into) => void uploadPaths(paths, into)}
               />
             </div>
             <TransferQueue sid={sid} onSaved={() => void reloadRef.current()} />

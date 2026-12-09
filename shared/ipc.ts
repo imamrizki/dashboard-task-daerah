@@ -81,6 +81,10 @@ export interface Api {
     drives(): Promise<Result<{ drives: string[]; home: string }>>
     mkdir(path: string): Promise<Result<true>>
     rename(from: string, name: string): Promise<Result<true>>
+    // Pindahkan ke folder lain di komputer ini (seret ke baris folder).
+    move(paths: string[], dest: string): Promise<Result<{ moved: number }>>
+    // Salin (Ctrl+C/Ctrl+V); di folder yang sama menjadi "nama (salinan)".
+    copy(paths: string[], dest: string): Promise<Result<{ copied: string[] }>>
     trash(paths: string[]): Promise<Result<true>>
     open(path: string): Promise<Result<true>>
   }
@@ -93,6 +97,8 @@ export interface Api {
     touch(sid: string, path: string): Promise<Result<true>>
     rename(sid: string, from: string, to: string): Promise<Result<true>>
     remove(sid: string, paths: string[]): Promise<Result<true>>
+    // Salin di server lewat `cp -a` (SSH); di folder yang sama menjadi "nama (salinan)".
+    copy(sid: string, paths: string[], dest: string): Promise<Result<{ copied: string[] }>>
     chmod(sid: string, path: string, mode: string): Promise<Result<true>>
     // owner/group: nama atau angka; string kosong = tidak diubah.
     chown(sid: string, path: string, owner: string, group: string): Promise<Result<true>>

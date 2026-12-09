@@ -108,6 +108,7 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void, befo
     'sftp:chown',
     async (_e, sid: string, path: string, owner: string, group: string) => (V.touch(), await SF.manager.chown(sid, path, owner, group), true as const)
   )
+  handle('sftp:copy', (_e, sid: string, paths: string[], dest: string) => (V.touch(), SF.manager.copyTo(sid, paths, dest)))
   handle('sftp:chmod', async (_e, sid: string, path: string, mode: string) => (V.touch(), await SF.manager.chmod(sid, path, mode), true as const))
   handle('sftp:download', (e, sid: string, remote: string) => (V.touch(), SF.download(win(e), sid, remote)))
   handle('sftp:upload', (e, sid: string, dir: string, paths?: string[]) => (V.touch(), SF.upload(win(e), sid, dir, paths)))
@@ -118,6 +119,8 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void, befo
   handle('local:drives', () => ({ drives: LF.drives(), home: LF.home() }))
   handle('local:mkdir', async (_e, path: string) => (await LF.mkdir(path), true as const))
   handle('local:rename', async (_e, from: string, name: string) => (await LF.rename(from, name), true as const))
+  handle('local:copy', (_e, paths: string[], dest: string) => LF.copy(paths, dest))
+  handle('local:move', (_e, paths: string[], dest: string) => LF.move(paths, dest))
   handle('local:trash', async (_e, paths: string[]) => (await LF.trash(paths, (p) => shell.trashItem(p)), true as const))
   handle('local:open', async (_e, path: string) => (await LF.open(path, (p) => shell.openPath(p)), true as const))
   handle('sftp:edit', async (_e, sid: string, path: string) => (V.touch(), await SF.manager.edit(sid, path), true as const))

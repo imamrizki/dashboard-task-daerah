@@ -4264,6 +4264,17 @@ h2 .copy-link svg.lucide {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
+/* Item yang dipotong (Ctrl+X), menunggu ditempel. */
+.fm2-table tbody tr.cut {
+  opacity: 0.5;
+}
+
+/* Baris folder yang jadi tujuan seret (pindah ke folder ini, atau transfer ke dalamnya). */
+.fm2-table tbody tr.drop-into td {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent);
+}
+
 .fm2-pane:not(.active) .fm2-table tbody tr.selected {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
