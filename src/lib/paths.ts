@@ -40,3 +40,14 @@ export function fmtDate(ms: number): string {
   const z = (x: number) => String(x).padStart(2, '0')
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`
 }
+
+// Ctrl+klik di kolom path: path sampai akhir bagian (folder) tempat kursor berada.
+// "/a/bc/d" + kursor di "bc" -> "/a/bc". Lokal Windows memakai "\" ("C:" menjadi "C:\").
+export function pathUpTo(path: string, caret: number, sep: '/' | '\\'): string {
+  const isSep = (c: string | undefined) => c === sep || (sep === '\\' && c === '/')
+  let end = Math.max(0, Math.min(caret, path.length))
+  while (end < path.length && !isSep(path[end])) end++
+  const out = path.slice(0, end).replace(sep === '/' ? /\/+$/ : /[\\/]+$/, '')
+  if (sep === '/') return out || '/'
+  return /^[a-z]:$/i.test(out) ? `${out}\\` : out || path
+}

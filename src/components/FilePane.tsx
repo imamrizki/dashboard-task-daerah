@@ -2,7 +2,7 @@
 // Panel ini hanya menampilkan dan memilih; semua aksi (buka, transfer, hapus, ...) ditangani FileManager.
 import { ArrowDown, ArrowUp, CornerLeftUp, File, Folder, Home, Link2, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { fmtSize } from '../lib/paths'
+import { fmtSize, pathUpTo } from '../lib/paths'
 
 export type Side = 'local' | 'remote'
 
@@ -82,6 +82,8 @@ export function FilePane(p: PaneProps) {
   const [dropping, setDropping] = useState(false)
   // Baris folder yang sedang jadi tujuan seret ('..' = folder induk).
   const [dropRow, setDropRow] = useState<string | null>(null)
+  // Ctrl ditahan saat kursor di kolom path: kursor tangan sebagai tanda Ctrl+klik membuka folder.
+  const [ctrlPath, setCtrlPath] = useState(false)
   // dragenter/dragleave juga terpicu di setiap elemen anak; hitung kedalamannya agar penanda tidak berkedip atau tertinggal.
   const depth = useRef(0)
   const resetDrop = () => {
@@ -304,7 +306,24 @@ export function FilePane(p: PaneProps) {
         <button type="button" className="icon-only" onClick={p.onReload} title="Muat ulang (Ctrl+R)" aria-label="Muat ulang">
           <RefreshCw />
         </button>
-        <input className="mono" value={p.pathInput} onChange={(e) => p.onPathInput(e.target.value)} aria-label={`Path ${remote ? 'server' : 'lokal'}`} spellCheck={false} />
+        <input
+          className={`mono ${ctrlPath ? 'ctrl-nav' : ''}`}
+          value={p.pathInput}
+          onChange={(e) => p.onPathInput(e.target.value)}
+          // Ctrl+klik bagian path: langsung buka folder itu (path dipotong sampai folder yang diklik).
+          onClick={(e) => {
+            if (!(e.ctrlKey || e.metaKey)) return
+            const caret = e.currentTarget.selectionStart ?? p.pathInput.length
+            const target = pathUpTo(p.pathInput, caret, remote ? '/' : '\\')
+            e.currentTarget.blur()
+            p.onPathSubmit(target)
+          }}
+          onMouseMove={(e) => setCtrlPath(e.ctrlKey || e.metaKey)}
+          onMouseLeave={() => setCtrlPath(false)}
+          title="Ctrl+klik nama folder di path untuk langsung membukanya"
+          aria-label={`Path ${remote ? 'server' : 'lokal'}`}
+          spellCheck={false}
+        />
       </form>
       <div className="fm2-table" tabIndex={0} onKeyDown={p.onKey} onFocus={p.onFocus} aria-label={remote ? 'Daftar berkas server' : 'Daftar berkas lokal'}>
         <table>

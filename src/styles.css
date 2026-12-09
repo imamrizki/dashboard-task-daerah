@@ -4162,6 +4162,11 @@ h2 .copy-link svg.lucide {
   border-bottom: 1px solid var(--border);
 }
 
+.fm2-pathbar input.ctrl-nav {
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+
 .fm2-pathbar input {
   flex: 1;
   min-width: 0;

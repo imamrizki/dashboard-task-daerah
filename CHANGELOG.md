@@ -4,6 +4,12 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.22 · 2026-12-09
+
+- **Ctrl+klik di kolom path file manager** langsung membuka folder yang diklik: path dipotong sampai folder itu
+  (mis. Ctrl+klik "PATDA-V1" pada `/DATA/.../PATDA-V1/reklame/lapor` membuka `/DATA/.../PATDA-V1`). Berlaku di panel
+  lokal dan server; saat Ctrl ditahan, kursor berubah menjadi tangan sebagai penanda.
+
 ## 2.1.21 · 2026-12-09
 
 - **Seret ke folder di file manager:** berkas/folder bisa diseret ke baris folder di panel yang sama untuk memindahkannya
