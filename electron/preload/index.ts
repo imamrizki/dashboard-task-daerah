@@ -98,6 +98,12 @@ const api: Api = {
   hosts: {
     check: (hosts) => invoke('hosts:check', hosts)
   },
+  telegram: {
+    get: () => invoke('telegram:get'),
+    save: (input) => invoke('telegram:save', input),
+    test: (input) => invoke('telegram:test', input),
+    detectChat: (input) => invoke('telegram:detectChat', input)
+  },
   redmine: {
     settings: {
       get: () => invoke('redmine:settings:get'),

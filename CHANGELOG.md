@@ -4,6 +4,17 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.25 · 2026-12-09
+
+- **Notifikasi Telegram ke chat pribadi** (Pengaturan → Telegram). Pembaruan task Redmine (task baru, perubahan status,
+  komentar, jatuh tempo, jadwal deploy, SLA, antrean tim) dikirim lewat bot Telegram milik sendiri, lengkap dengan
+  tautan ke task. Jenis yang dikirim dicentang terpisah dari notifikasi desktop; lebih dari 3 pembaruan sekaligus
+  digabung menjadi satu pesan.
+- Penyiapan dipandu di panel: buat bot lewat @BotFather, tempel token, tekan Start di bot, **Deteksi chat ID**, lalu
+  **Kirim pesan uji**. Token bot disimpan terenkripsi.
+- Opsi "kirim hanya bila komputer tidak dipakai minimal N menit": di depan komputer cukup notifikasi desktop, Telegram
+  dipakai saat menjauh. Pesan hanya terkirim selama aplikasi berjalan (aktifkan "Tetap berjalan di tray").
+
 ## 2.1.24 · 2026-12-09
 
 - **Perbaikan kunci catatan**: mengunci catatan saat vault masih tertutup (diminta master password dulu) kini benar-benar

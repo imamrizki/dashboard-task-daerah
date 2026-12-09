@@ -1,15 +1,17 @@
-import { KeyRound, ListChecks, Server, Settings, X, type LucideIcon } from 'lucide-react'
+import { KeyRound, ListChecks, Send, Server, Settings, X, type LucideIcon } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 import { useRm } from '../rmStore'
 import { useStore, type SettingsTab } from '../store'
 import { RedmineSettingsPanel } from './RedmineSettingsPanel'
 import { ServerSettingsPanel } from './ServerSettingsPanel'
+import { TelegramSettingsPanel } from './TelegramSettingsPanel'
 import { UnlockForm } from './UnlockDialog'
 import { VaultManager } from './VaultManager'
 
 const TABS: { id: SettingsTab; label: string; hint: string; Icon: LucideIcon }[] = [
   { id: 'server', label: 'Server', hint: 'Sumber data & sinkron', Icon: Server },
   { id: 'task', label: 'Task', hint: 'Redmine & notifikasi', Icon: ListChecks },
+  { id: 'telegram', label: 'Telegram', hint: 'Notifikasi ke chat pribadi', Icon: Send },
   { id: 'vault', label: 'Vault SSH', hint: 'Kredensial server', Icon: KeyRound }
 ]
 
@@ -80,6 +82,12 @@ export function SettingsModal() {
             <section id="settings-panel-task" role="tabpanel" aria-labelledby="settings-tab-task" hidden={tab !== 'task'}>
               {rmSettings ? <RedmineSettingsPanel settings={rmSettings} /> : <p className="muted">Memuat pengaturan Redmine…</p>}
             </section>
+
+            {tab === 'telegram' && (
+              <section id="settings-panel-telegram" role="tabpanel" aria-labelledby="settings-tab-telegram">
+                <TelegramSettingsPanel />
+              </section>
+            )}
 
             {tab === 'vault' && (
               <section id="settings-panel-vault" className="vault-section" role="tabpanel" aria-labelledby="settings-tab-vault">

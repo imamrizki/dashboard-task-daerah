@@ -28,6 +28,8 @@ import {
   type NotifyEvent
 } from '../../shared/redmine'
 import { slaEvents, slaKind } from '../../shared/sla'
+import { desktopAllows, widenForChannels } from '../../shared/telegram'
+import * as TG from './telegramService'
 import { AppError } from './errors'
 import * as C from './redmineClient'
 import { readEncrypted, readJson, writeEncrypted, writeJson } from './storage'
@@ -329,15 +331,18 @@ function runPoll(): Promise<RedmineSnapshot> {
     const groupIds = [...new Set([...myGroups, ...issues.filter((i) => !i.mine && i.assignedTo).map((i) => i.assignedTo!.id)])]
     const next: RedmineSnapshot = { version: 1, syncedAt: new Date().toISOString(), me: who, issues, groupIds, past }
 
-    if (settings.notifyEnabled) {
-      const { events, stateKeys } = await collectEvents(cfg, settings, who, prev, next)
+    // Peristiwa disusun untuk gabungan saluran (desktop dan Telegram), lalu disaring per saluran.
+    const tg = TG.active()
+    if (settings.notifyEnabled || tg) {
+      const { events, stateKeys } = await collectEvents(cfg, widenForChannels(settings, tg), who, prev, next)
       if (stateKeys.length > 0) {
         const today = localDate(new Date())
         const persisted = loadPersisted()
         for (const k of stateKeys) persisted.notified[k] = today
         writeJson(STATE_FILE, { notified: prune(persisted.notified, today) } satisfies PersistedState)
       }
-      dispatch(events)
+      dispatch(events.filter((e) => desktopAllows(e.kind, settings)))
+      TG.notify(events, settings.baseUrl)
     }
     writeEncrypted(SNAPSHOT_FILE, next)
     return next

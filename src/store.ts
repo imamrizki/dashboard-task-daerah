@@ -10,7 +10,7 @@ export interface UiError {
 export type Verified = TestResult | { status: 'testing' }
 
 // Navigasi di dalam modal Pengaturan (satu modal untuk server, task/Redmine, dan vault SSH).
-export type SettingsTab = 'server' | 'task' | 'vault'
+export type SettingsTab = 'server' | 'task' | 'telegram' | 'vault'
 
 export interface TerminalCreds {
   username?: string

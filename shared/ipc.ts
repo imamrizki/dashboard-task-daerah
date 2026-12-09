@@ -1,4 +1,5 @@
 import type { PointReport, PointRequest } from './pointReport'
+import type { TelegramInput, TelegramView } from './telegram'
 import type {
   Dataset,
   FmTarget,
@@ -143,6 +144,15 @@ export interface Api {
   hosts: {
     // Cek TCP saja (tanpa login), aman dari lockout.
     check(hosts: HostProbe[]): Promise<Result<Record<string, boolean>>>
+  }
+  // Notifikasi task ke chat Telegram pribadi (token bot disimpan terenkripsi, tidak pernah dikirim ke tampilan).
+  telegram: {
+    get(): Promise<Result<TelegramView>>
+    save(input: TelegramInput): Promise<Result<TelegramView>>
+    // Cek token lalu kirim pesan percobaan ke chat ID.
+    test(input: TelegramInput): Promise<Result<{ bot: string }>>
+    // Chat ID dari pesan terakhir yang dikirim pengguna ke bot.
+    detectChat(input: TelegramInput): Promise<Result<{ chatId: string; name: string }>>
   }
   redmine: {
     settings: {

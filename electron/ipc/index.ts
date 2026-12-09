@@ -12,6 +12,8 @@ import * as PR from '../services/pointReportService'
 import * as SF from '../services/sftpService'
 import * as LF from '../services/localFs'
 import * as T from '../services/terminalService'
+import * as TG from '../services/telegramService'
+import type { TelegramInput } from '../../shared/telegram'
 import * as V from '../services/vaultService'
 import { AppError } from '../services/errors'
 import { openExternal } from '../services/external'
@@ -143,6 +145,10 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void, befo
   handle('redmine:meta', (_e, projectId: number) => R.issueMeta(Number(projectId)))
   handle('redmine:update', (_e, id: number, change: RedmineUpdate) => R.updateIssue(Number(id), change))
   handle('redmine:testNotify', () => (R.testNotify(), true as const))
+  handle('telegram:get', () => TG.getView())
+  handle('telegram:save', (_e, input: TelegramInput) => TG.save(input))
+  handle('telegram:test', (_e, input: TelegramInput) => TG.test(input))
+  handle('telegram:detectChat', (_e, input: TelegramInput) => TG.detectChat(input))
   handle('redmine:report:generate', (_e, req: ReportRequest) => SR.generate(req))
   handle('redmine:report:cancel', () => (SR.cancel(), true as const))
   handle('redmine:report:export', (e) => SR.exportXlsx(BrowserWindow.fromWebContents(e.sender)))

@@ -4478,3 +4478,31 @@ h2 .copy-link svg.lucide {
   flex: none;
   white-space: nowrap;
 }
+
+/* ---- Pengaturan Telegram ---- */
+.tg-steps {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.tg-steps b,
+.tg-steps code {
+  color: var(--text);
+}
+
+.tg-chat {
+  display: flex;
+  gap: 6px;
+}
+
+.tg-chat input {
+  flex: 1;
+  min-width: 0;
+}
+
+.tg-err {
+  color: var(--err-text);
+}
