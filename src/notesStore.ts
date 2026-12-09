@@ -111,11 +111,20 @@ export const useNotes = create<NotesStore>((set, get) => {
         set({ loaded: true, loadError: r.message })
         return
       }
+      // Perubahan lokal yang belum tersimpan (mis. kunci yang baru dipasang tepat setelah vault dibuka, atau catatan baru)
+      // tidak boleh tertimpa daftar dari disk; isi catatan yang tadinya tersegel diambil dari disk.
+      const local = new Map(get().notes.map((n) => [n.id, n]))
+      const merged = r.data.map((n) => {
+        const mine = local.get(n.id)
+        if (!mine || !timers.has(n.id)) return n
+        return { ...mine, body: mine.sealed ? n.body : mine.body, sealed: n.sealed }
+      })
+      const unsaved = get().notes.filter((n) => fresh.has(n.id) && !r.data.some((x) => x.id === n.id))
       set((s) => ({
         loaded: true,
         loadError: null,
-        notes: r.data,
-        selectedId: s.selectedId && r.data.some((n) => n.id === s.selectedId) ? s.selectedId : (r.data.find((n) => !n.archived)?.id ?? null)
+        notes: [...unsaved, ...merged],
+        selectedId: s.selectedId && (r.data.some((n) => n.id === s.selectedId) || unsaved.some((n) => n.id === s.selectedId)) ? s.selectedId : (r.data.find((n) => !n.archived)?.id ?? null)
       }))
     },
 

@@ -5,6 +5,7 @@ import { useStore } from '../store'
 // Form buka/buat vault. Dipakai di dialog kecil (saat File/Terminal butuh vault terbuka) dan di tab Vault SSH pada modal Pengaturan.
 export function UnlockForm({ onCancel }: { onCancel?: () => void }) {
   const exists = useStore((s) => s.vault?.exists ?? true)
+  const reason = useStore((s) => s.unlockReason)
   const { unlockVault } = useStore.getState()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -34,7 +35,7 @@ export function UnlockForm({ onCancel }: { onCancel?: () => void }) {
           <h3>{exists ? 'Buka vault' : 'Buat vault baru'}</h3>
           <p className="hint">
             {exists
-              ? 'Masukkan master password untuk membuka kredensial SSH.'
+              ? (reason ?? 'Masukkan master password untuk membuka kredensial SSH.')
               : 'Vault menyimpan kredensial SSH terenkripsi (scrypt + AES-256-GCM). Master password minimal 8 karakter dan tidak bisa dipulihkan jika lupa.'}
           </p>
         </div>

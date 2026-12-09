@@ -4,6 +4,14 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.24 · 2026-12-09
+
+- **Perbaikan kunci catatan**: mengunci catatan saat vault masih tertutup (diminta master password dulu) kini benar-benar
+  tersimpan. Sebelumnya status terkunci tertimpa saat daftar catatan dimuat ulang setelah vault dibuka, sehingga isi
+  catatan tetap terlihat walau vault terkunci. Catatan yang sebelumnya gagal dikunci perlu dikunci ulang.
+- Dialog master password di menu Catatan kini menjelaskan tujuannya (mengunci, membuka kunci, atau membuka catatan
+  terkunci), bukan "membuka kredensial SSH".
+
 ## 2.1.23 · 2026-12-09
 
 - **Kolom path file manager kini berupa breadcrumb**: arahkan kursor ke nama folder lalu klik untuk langsung membukanya,

@@ -89,6 +89,8 @@ interface State {
   unlockOpen: boolean
   // Dijalankan setelah vault berhasil dibuka (mis. membuka file manager yang diminta saat terkunci).
   afterUnlock: (() => void) | null
+  // Keterangan di dialog buka vault (mis. untuk catatan terkunci); null = teks bawaan kredensial SSH.
+  unlockReason: string | null
 
   prompt: PromptState | null
   // Dialog kredensial untuk terminal (muncul bila belum ada username, atau Shift+klik).
@@ -155,6 +157,7 @@ export const useStore = create<State>((set, get) => ({
   checking: false,
   unlockOpen: false,
   afterUnlock: null,
+  unlockReason: null,
   prompt: null,
 
   // File manager dibuka di jendela baru (bisa beberapa server sekaligus).
@@ -173,7 +176,7 @@ export const useStore = create<State>((set, get) => ({
         if (!r.ok) get().showToast(r.message)
       })
     if (get().vault?.unlocked) run()
-    else set({ unlockOpen: true, afterUnlock: run })
+    else set({ unlockOpen: true, afterUnlock: run, unlockReason: null })
   },
 
   termDlg: null,
@@ -195,7 +198,7 @@ export const useStore = create<State>((set, get) => ({
       } else get().showToast(r.message)
     }
     if (get().vault?.unlocked) void run()
-    else set({ unlockOpen: true, afterUnlock: () => void run() })
+    else set({ unlockOpen: true, afterUnlock: () => void run(), unlockReason: null })
   },
 
   closeTermDlg() {
@@ -236,7 +239,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   closeVaultDialogs() {
-    set({ unlockOpen: false, afterUnlock: null })
+    set({ unlockOpen: false, afterUnlock: null, unlockReason: null })
   },
 
   async unlockVault(password) {
@@ -249,7 +252,8 @@ export const useStore = create<State>((set, get) => ({
       vaultAt: Date.now(),
       entries: l.ok ? Object.fromEntries(l.data.map((e) => [e.id, e])) : {},
       unlockOpen: false,
-      afterUnlock: null
+      afterUnlock: null,
+      unlockReason: null
     })
     cont?.()
     return null

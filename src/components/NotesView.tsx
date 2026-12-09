@@ -62,15 +62,18 @@ export function NotesView() {
   }, [create, flush])
 
   // Minta master password vault lalu jalankan aksi (isi catatan terkunci dimuat ulang otomatis setelah vault terbuka).
-  const withVault = (then?: () => void) => {
+  const withVault = (reason: string, then?: () => void) => {
     if (useStore.getState().vault?.unlocked) then?.()
-    else useStore.setState({ unlockOpen: true, afterUnlock: then ?? null })
+    else useStore.setState({ unlockOpen: true, afterUnlock: then ?? null, unlockReason: reason })
   }
+  const OPEN_REASON = 'Masukkan master password vault untuk membuka catatan yang dikunci.'
 
   const toggleLock = () => {
     if (!current) return
     const { id, locked } = current
-    withVault(() => edit(id, { locked: !locked }))
+    withVault(locked ? 'Masukkan master password vault untuk membuka kunci catatan ini.' : 'Masukkan master password vault untuk mengunci catatan ini.', () =>
+      edit(id, { locked: !locked })
+    )
   }
 
   const newNote = () => {
@@ -89,7 +92,7 @@ export function NotesView() {
 
   const del = async () => {
     if (!current) return
-    if (current.sealed) return withVault()
+    if (current.sealed) return withVault(OPEN_REASON)
     const empty = !current.title.trim() && !current.body.trim()
     if (!empty && !window.confirm(`Hapus catatan "${noteTitle(current)}"?\n\nTindakan ini tidak bisa dibatalkan.`)) return
     const i = visible.findIndex((n) => n.id === current.id)
@@ -242,7 +245,7 @@ export function NotesView() {
                 <Lock className="notes-empty-icon" />
                 <h3>Catatan terkunci</h3>
                 <p className="muted">Masukkan master password vault untuk membuka isi catatan ini.</p>
-                <button className="primary" onClick={() => withVault()}>
+                <button className="primary" onClick={() => withVault(OPEN_REASON)}>
                   <LockOpen /> Buka catatan
                 </button>
               </div>
