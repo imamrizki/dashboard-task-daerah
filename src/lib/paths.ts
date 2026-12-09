@@ -41,13 +41,24 @@ export function fmtDate(ms: number): string {
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`
 }
 
-// Ctrl+klik di kolom path: path sampai akhir bagian (folder) tempat kursor berada.
-// "/a/bc/d" + kursor di "bc" -> "/a/bc". Lokal Windows memakai "\" ("C:" menjadi "C:\").
-export function pathUpTo(path: string, caret: number, sep: '/' | '\\'): string {
-  const isSep = (c: string | undefined) => c === sep || (sep === '\\' && c === '/')
-  let end = Math.max(0, Math.min(caret, path.length))
-  while (end < path.length && !isSep(path[end])) end++
-  const out = path.slice(0, end).replace(sep === '/' ? /\/+$/ : /[\\/]+$/, '')
-  if (sep === '/') return out || '/'
-  return /^[a-z]:$/i.test(out) ? `${out}\\` : out || path
+// Breadcrumb path lokal Windows: "C:\Users\imam" -> C: (C:\), Users (C:\Users), imam (C:\Users\imam).
+// Path UNC "\\server\share\x" berakar di "\\server\share".
+export function localCrumbs(p: string): Crumb[] {
+  const unc = /^\\\\[^\\/]+[\\/][^\\/]+/.exec(p)
+  const drive = /^[a-z]:/i.exec(p)
+  let out: Crumb[]
+  let rest: string
+  if (unc) {
+    out = [{ label: unc[0], path: unc[0] }]
+    rest = p.slice(unc[0].length)
+  } else if (drive) {
+    out = [{ label: drive[0].toUpperCase(), path: `${drive[0].toUpperCase()}\\` }]
+    rest = p.slice(2)
+  } else return p ? [{ label: p, path: p }] : []
+  let acc = out[0]!.path.replace(/\\$/, '')
+  for (const part of rest.split(/[\\/]/).filter(Boolean)) {
+    acc += '\\' + part
+    out.push({ label: part, path: acc })
+  }
+  return out
 }

@@ -1,8 +1,8 @@
 // Satu panel file manager dua panel (seperti WinSCP): kiri = folder lokal, kanan = server.
 // Panel ini hanya menampilkan dan memilih; semua aksi (buka, transfer, hapus, ...) ditangani FileManager.
 import { ArrowDown, ArrowUp, CornerLeftUp, File, Folder, Home, Link2, RefreshCw } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { fmtSize, pathUpTo } from '../lib/paths'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { breadcrumbs, fmtSize, localCrumbs } from '../lib/paths'
 
 export type Side = 'local' | 'remote'
 
@@ -74,6 +74,8 @@ export interface PaneProps {
   onMoveInto: (names: string[], into: string) => void
   // Nama yang sedang dipotong (Ctrl+X) di folder ini: ditampilkan redup.
   cut?: string[]
+  // Klik kanan: en = baris yang diklik (sudah ikut terpilih), null = ruang kosong daftar.
+  onContext?: (x: number, y: number, en: PaneEntry | null) => void
 }
 
 export function FilePane(p: PaneProps) {
@@ -82,8 +84,9 @@ export function FilePane(p: PaneProps) {
   const [dropping, setDropping] = useState(false)
   // Baris folder yang sedang jadi tujuan seret ('..' = folder induk).
   const [dropRow, setDropRow] = useState<string | null>(null)
-  // Ctrl ditahan saat kursor di kolom path: kursor tangan sebagai tanda Ctrl+klik membuka folder.
-  const [ctrlPath, setCtrlPath] = useState(false)
+  // Kolom path: breadcrumb yang bisa diklik; berubah jadi kolom teks saat ruang kosongnya diklik.
+  const [editing, setEditing] = useState(false)
+  const crumbsRef = useRef<HTMLDivElement>(null)
   // dragenter/dragleave juga terpicu di setiap elemen anak; hitung kedalamannya agar penanda tidak berkedip atau tertinggal.
   const depth = useRef(0)
   const resetDrop = () => {
@@ -253,10 +256,30 @@ export function FilePane(p: PaneProps) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (p.pathInput.trim()) p.onPathSubmit(p.pathInput.trim())
+    const v = p.pathInput.trim()
+    setEditing(false)
+    if (v && v !== p.path) p.onPathSubmit(v)
   }
 
   const remote = p.side === 'remote'
+  const crumbs = useMemo(() => (remote ? breadcrumbs(p.path) : localCrumbs(p.path)), [remote, p.path])
+  // Path panjang: tampilkan ujungnya (folder yang sedang dibuka).
+  useLayoutEffect(() => {
+    const el = crumbsRef.current
+    if (el) el.scrollLeft = el.scrollWidth
+  }, [crumbs, editing])
+
+  // Klik kanan di baris: pilih baris itu bila belum terpilih, lalu buka menu untuk pilihan.
+  const rowContext = (e: MouseEvent, en: PaneEntry) => {
+    e.preventDefault()
+    e.stopPropagation()
+    p.onFocus()
+    if (!p.sel.has(en.name)) {
+      setAnchor(en.name)
+      p.onSel(new Set([en.name]))
+    }
+    p.onContext?.(e.clientX, e.clientY, en)
+  }
   const cols = remote ? 5 : 4
 
   return (
@@ -306,26 +329,71 @@ export function FilePane(p: PaneProps) {
         <button type="button" className="icon-only" onClick={p.onReload} title="Muat ulang (Ctrl+R)" aria-label="Muat ulang">
           <RefreshCw />
         </button>
-        <input
-          className={`mono ${ctrlPath ? 'ctrl-nav' : ''}`}
-          value={p.pathInput}
-          onChange={(e) => p.onPathInput(e.target.value)}
-          // Ctrl+klik bagian path: langsung buka folder itu (path dipotong sampai folder yang diklik).
-          onClick={(e) => {
-            if (!(e.ctrlKey || e.metaKey)) return
-            const caret = e.currentTarget.selectionStart ?? p.pathInput.length
-            const target = pathUpTo(p.pathInput, caret, remote ? '/' : '\\')
-            e.currentTarget.blur()
-            p.onPathSubmit(target)
-          }}
-          onMouseMove={(e) => setCtrlPath(e.ctrlKey || e.metaKey)}
-          onMouseLeave={() => setCtrlPath(false)}
-          title="Ctrl+klik nama folder di path untuk langsung membukanya"
-          aria-label={`Path ${remote ? 'server' : 'lokal'}`}
-          spellCheck={false}
-        />
+        {editing ? (
+          <input
+            className="mono"
+            value={p.pathInput}
+            onChange={(e) => p.onPathInput(e.target.value)}
+            onFocus={(e) => e.currentTarget.select()}
+            onBlur={() => {
+              setEditing(false)
+              p.onPathInput(p.path)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                e.currentTarget.blur()
+              }
+            }}
+            autoFocus
+            aria-label={`Path ${remote ? 'server' : 'lokal'}`}
+            spellCheck={false}
+          />
+        ) : (
+          // Breadcrumb: arahkan kursor ke nama folder lalu klik untuk langsung membukanya; klik ruang kosong untuk mengetik path.
+          <div
+            ref={crumbsRef}
+            className="fm2-crumbs mono"
+            role="navigation"
+            aria-label={`Path ${remote ? 'server' : 'lokal'}`}
+            title="Klik nama folder untuk membukanya · klik ruang kosong untuk mengetik path"
+            onClick={() => {
+              p.onPathInput(p.path)
+              setEditing(true)
+            }}
+          >
+            {crumbs.map((c, i) => (
+              <Fragment key={c.path}>
+                {i > 0 && !(remote && i === 1) && <span className="fm2-sep">{remote ? '/' : '\\'}</span>}
+                <button
+                  type="button"
+                  className={`fm2-crumb ${i === crumbs.length - 1 ? 'cur' : ''}`}
+                  title={c.path}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    if (c.path !== p.path) p.onPathSubmit(c.path)
+                  }}
+                >
+                  {c.label}
+                </button>
+              </Fragment>
+            ))}
+          </div>
+        )}
       </form>
-      <div className="fm2-table" tabIndex={0} onKeyDown={p.onKey} onFocus={p.onFocus} aria-label={remote ? 'Daftar berkas server' : 'Daftar berkas lokal'}>
+      <div
+        className="fm2-table"
+        tabIndex={0}
+        onKeyDown={p.onKey}
+        onFocus={p.onFocus}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          p.onFocus()
+          p.onSel(new Set())
+          p.onContext?.(e.clientX, e.clientY, null)
+        }}
+        aria-label={remote ? 'Daftar berkas server' : 'Daftar berkas lokal'}>
         <table>
           <thead>
             <tr>
@@ -355,6 +423,7 @@ export function FilePane(p: PaneProps) {
                 {...(en.dir ? rowDrag(en.name) : {})}
                 onClick={(e) => click(e, en.name)}
                 onDoubleClick={() => p.onOpen(en)}
+                onContextMenu={(e) => rowContext(e, en)}
                 draggable
                 onDragStart={(e) => onDragStart(e, en.name)}
                 onDragEnd={() => {

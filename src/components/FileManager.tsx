@@ -3,20 +3,24 @@
 // = langsung ke folder itu. Seret ke baris folder di panel yang sama = pindahkan ke folder itu.
 // Transfer berjalan di belakang; progresnya tampil di antrean di bawah, dan panel tujuan dimuat ulang saat selesai.
 import {
+  ClipboardCopy,
   ClipboardPaste,
   Copy,
+  Download,
   ExternalLink,
   FilePlus,
   FolderOpen,
   FolderPlus,
   HardDrive,
   Monitor,
+  RefreshCw,
   Scissors,
   Server,
   Shield,
   SquarePen,
   TextCursorInput,
   Trash2,
+  Upload,
   UserCog
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
@@ -24,6 +28,7 @@ import type { ErrorCode, LocalEntry, SftpEntry, SftpSession, TransferSummary } f
 import { baseName, joinPath, parentPath } from '../lib/paths'
 import type { FmTarget } from '../../shared/types'
 import { useStore } from '../store'
+import { ContextMenu, type MenuItem } from './ContextMenu'
 import { FilePane, type PaneEntry, type Side } from './FilePane'
 import { TransferQueue } from './TransferQueue'
 
@@ -74,6 +79,10 @@ export function FileManager({ target }: { target: FmTarget }) {
   const [notice, setNotice] = useState<string | null>(null)
   // Papan klip file manager (hanya di jendela ini).
   const [clip, setClip] = useState<{ side: Side; dir: string; names: string[]; cut: boolean } | null>(null)
+  // Menu klik kanan: entry = baris yang diklik kanan (null = ruang kosong daftar).
+  const [menu, setMenu] = useState<{ x: number; y: number; side: Side; entry: PaneEntry | null } | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
+  const copyText = useStore((s) => s.copy)
 
   // Panel server (kanan).
   const [dir, setDir] = useState('/')
@@ -529,6 +538,55 @@ export function FileManager({ target }: { target: FmTarget }) {
   const actOne = isLocal ? lone : one
   const driveOf = (p: string) => (/^[a-z]:/i.test(p) ? `${p.slice(0, 2).toUpperCase()}\\` : '')
 
+  // Isi menu klik kanan. Dibangun ulang setiap render, jadi aksi memakai seleksi dan panel aktif terbaru.
+  const menuItems = (m: NonNullable<typeof menu>): MenuItem[] => {
+    const local = m.side === 'local'
+    const names = [...(local ? lsel : sel)]
+    const here = local ? ldir : dir
+    const pathOf = (n: string) => (local ? joinLocal(ldir, n) : joinPath(dir, n))
+    const pasteItem: MenuItem = { label: 'Tempel', icon: <ClipboardPaste />, hint: 'Ctrl+V', disabled: !clip, run: () => void paste(m.side) }
+    if (!m.entry || names.length === 0) {
+      return [
+        { label: 'Folder baru', icon: <FolderPlus />, hint: 'F7', run: () => void newFolder() },
+        ...(local ? [] : [{ label: 'Berkas baru', icon: <FilePlus />, run: () => void newFile() }]),
+        pasteItem,
+        'sep',
+        { label: 'Muat ulang', icon: <RefreshCw />, hint: 'Ctrl+R', run: () => void (local ? reloadLocal() : reload()) },
+        { label: 'Salin path folder ini', icon: <ClipboardCopy />, run: () => void copyText(here, 'Path disalin') }
+      ]
+    }
+    const en = m.entry
+    const single = names.length === 1
+    const open: MenuItem[] = !single
+      ? []
+      : en.dir
+        ? [{ label: 'Buka', icon: <FolderOpen />, hint: 'Enter', run: () => (local ? void openLocal(en) : openRemote(en)) }]
+        : local
+          ? [{ label: 'Buka', icon: <ExternalLink />, hint: 'Enter', run: () => void openLocal(en) }]
+          : [{ label: 'Edit di VS Code', icon: <SquarePen />, hint: 'Enter', run: () => void edit(en) }]
+    return [
+      ...open,
+      local
+        ? { label: 'Unggah ke server', icon: <Upload />, run: () => void uploadNames(names) }
+        : { label: 'Unduh ke folder lokal', icon: <Download />, disabled: !ldir, run: () => void downloadNames(names) },
+      'sep',
+      { label: 'Salin', icon: <Copy />, hint: 'Ctrl+C', run: () => putClip(false, m.side) },
+      { label: 'Potong', icon: <Scissors />, hint: 'Ctrl+X', run: () => putClip(true, m.side) },
+      pasteItem,
+      'sep',
+      { label: 'Ganti nama', icon: <TextCursorInput />, hint: 'F2', disabled: !single, run: () => void rename() },
+      ...(local
+        ? []
+        : [
+            { label: 'chmod', icon: <Shield />, run: () => void chmod() },
+            { label: 'Owner', icon: <UserCog />, run: () => void chown() }
+          ]),
+      { label: single ? 'Salin path' : `Salin ${names.length} path`, icon: <ClipboardCopy />, run: () => void copyText(names.map(pathOf).join('\n'), single ? 'Path disalin' : `${names.length} path disalin`) },
+      'sep',
+      { label: local ? 'Hapus ke Recycle Bin' : 'Hapus', icon: <Trash2 />, hint: 'Delete', danger: true, run: () => void remove() }
+    ]
+  }
+
   // ---- tampilan ----
   return (
     <div className="fm-window">
@@ -691,6 +749,7 @@ export function FileManager({ target }: { target: FmTarget }) {
                 onDropFrom={(_from, names, into) => void downloadNames(names, into)}
                 onMoveInto={(names, into) => void moveLocal(names, into)}
                 cut={clip?.cut && clip.side === 'local' && clip.dir === ldir ? clip.names : undefined}
+                onContext={(x, y, entry) => setMenu({ x, y, side: 'local', entry })}
               />
               <FilePane
                 side="remote"
@@ -719,9 +778,11 @@ export function FileManager({ target }: { target: FmTarget }) {
                 onMoveInto={(names, into) => void moveRemote(names, into)}
                 cut={clip?.cut && clip.side === 'remote' && clip.dir === dir ? clip.names : undefined}
                 onDropFiles={(paths, into) => void uploadPaths(paths, into)}
+                onContext={(x, y, entry) => setMenu({ x, y, side: 'remote', entry })}
               />
             </div>
             <TransferQueue sid={sid} onSaved={() => void reloadRef.current()} />
+            {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu)} onClose={closeMenu} />}
           </>
         )}
       </div>

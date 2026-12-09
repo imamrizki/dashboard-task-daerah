@@ -4,6 +4,14 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.23 · 2026-12-09
+
+- **Kolom path file manager kini berupa breadcrumb**: arahkan kursor ke nama folder lalu klik untuk langsung membukanya,
+  tanpa perlu menahan Ctrl. Klik ruang kosong di kolom path untuk mengetik path secara manual (Enter buka, Esc batal).
+- **Menu klik kanan di file manager**. Di berkas/folder: Buka (atau Edit di VS Code untuk berkas server), Unggah ke
+  server / Unduh ke folder lokal, Salin, Potong, Tempel, Ganti nama, chmod dan Owner (server), Salin path, dan Hapus.
+  Di ruang kosong: Folder baru, Berkas baru (server), Tempel, Muat ulang, dan Salin path folder ini.
+
 ## 2.1.22 · 2026-12-09
 
 - **Ctrl+klik di kolom path file manager** langsung membuka folder yang diklik: path dipotong sampai folder itu
