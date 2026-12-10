@@ -4,6 +4,13 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.26 · 2026-12-10
+
+- **Buka terminal dari file manager**: tombol **Terminal** di header file manager membuka terminal SSH langsung di folder
+  server yang sedang dibuka. Klik kanan juga menyediakan **Buka terminal di sini** (ruang kosong) dan **Buka terminal di
+  folder ini** (pada folder).
+- Login otomatis memakai kredensial di vault. Folder dengan nama berkarakter khusus dibuka di folder home demi keamanan.
+
 ## 2.1.25 · 2026-12-09
 
 - **Notifikasi Telegram ke chat pribadi** (Pengaturan → Telegram). Pembaruan task Redmine (task baru, perubahan status,

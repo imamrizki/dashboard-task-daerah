@@ -42,6 +42,14 @@ describe('buildSshArgs', () => {
     expect(withKey.at(-1)).toBe('tim@10.0.0.1')
   })
 
+  it('folder awal: -t lalu cd ke folder itu; path tidak aman diabaikan', () => {
+    const a = buildSshArgs({ host: '10.0.0.1', port: 22, username: 'tim', cwd: '/DATA/var/www/pdl/PATDA V1' })
+    expect(a.slice(-3)).toEqual(['-t', 'tim@10.0.0.1', "cd '/DATA/var/www/pdl/PATDA V1' ; exec $SHELL -l"])
+    for (const bad of ["/a'b", '/a;rm -rf', '/a$(x)', '/a`x`', '/a"b', '/a%b', 'relatif', '/']) {
+      expect(buildSshArgs({ host: '10.0.0.1', port: 22, username: 'tim', cwd: bad }).at(-1)).toBe('tim@10.0.0.1')
+    }
+  })
+
   it('menolak host/port/username/key berbahaya', () => {
     expect(codeOf(() => buildSshArgs({ host: 'a b', port: 22, username: 'tim' }))).toBe('INVALID')
     expect(codeOf(() => buildSshArgs({ host: '10.0.0.1', port: 0, username: 'tim' }))).toBe('INVALID')

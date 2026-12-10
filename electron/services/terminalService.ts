@@ -48,7 +48,7 @@ export async function open(req: SftpConnectReq): Promise<OpenResult> {
   if (privateKeyPath) readPrivateKey(privateKeyPath) // gagal cepat bila key tidak terbaca
 
   const prepared = await prepareLaunch(
-    { host: req.host, port: req.port, username, keyPath: privateKeyPath || undefined, password, passphrase },
+    { host: req.host, port: req.port, username, keyPath: privateKeyPath || undefined, password, passphrase, cwd: typeof req.cwd === 'string' ? req.cwd : undefined },
     { tmpDir: TMP_DIR, askpassCmd: password || passphrase ? ensureAskpassCmd() : '', sshExe: findSsh() }
   )
 

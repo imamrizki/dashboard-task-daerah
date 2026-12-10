@@ -221,6 +221,8 @@ export interface SftpConnectReq {
   passphrase?: string
   // Simpan kredensial yang berhasil dipakai ke vault.
   save?: boolean
+  // Hanya terminal: folder awal di server (mis. folder yang sedang dibuka di file manager).
+  cwd?: string
 }
 
 export interface SftpSession {

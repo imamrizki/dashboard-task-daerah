@@ -16,7 +16,12 @@ export interface SshArgsInput {
   // Hanya untuk tes: opsi/perintah tambahan. Tidak pernah diisi dari input pengguna.
   extraArgs?: string[]
   remoteCommand?: string
+  // Folder awal di server (dari file manager). Diabaikan bila memuat karakter di luar daftar aman.
+  cwd?: string
 }
+
+// Path yang aman dimasukkan ke perintah remote dalam tanda kutip tunggal (tanpa ' dan karakter khusus cmd.exe/shell).
+export const SAFE_CWD = /^\/[\w./@+,:= -]{0,500}$/
 
 // Server lama (OpenSSH lama/perangkat) hanya menawarkan host key ssh-rsa/ssh-dss, yang dimatikan secara bawaan di ssh.exe modern
 // ("no matching host key type found"). Ditambahkan di belakang algoritma modern, jadi server baru tetap memakai yang kuat.
@@ -30,8 +35,11 @@ export function buildSshArgs(i: SshArgsInput): string[] {
     if (CMD_UNSAFE.test(i.keyPath)) throw new AppError('INVALID', 'Path private key mengandung karakter yang tidak diizinkan.')
     args.push('-i', i.keyPath)
   }
+  // Mulai di folder tertentu: butuh TTY (-t), lalu shell login pengguna. cd gagal = tetap di home.
+  const remote = i.remoteCommand ?? (i.cwd && SAFE_CWD.test(i.cwd) && i.cwd !== '/' ? `cd '${i.cwd}' ; exec $SHELL -l` : undefined)
+  if (remote && !i.remoteCommand) args.push('-t')
   args.push(`${i.username}@${i.host}`)
-  if (i.remoteCommand) args.push(i.remoteCommand)
+  if (remote) args.push(remote)
   if (args.some((a) => CMD_UNSAFE.test(a))) throw new AppError('INVALID', 'Argumen ssh mengandung karakter yang tidak diizinkan.')
   return args
 }

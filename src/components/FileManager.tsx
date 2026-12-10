@@ -18,6 +18,7 @@ import {
   Server,
   Shield,
   SquarePen,
+  SquareTerminal,
   TextCursorInput,
   Trash2,
   Upload,
@@ -383,6 +384,13 @@ export function FileManager({ target }: { target: FmTarget }) {
   }
 
   // ---- aksi server ----
+  // Terminal SSH (Windows Terminal) ke server ini, langsung di folder yang dibuka (atau folder yang diklik kanan).
+  const openTerminal = async (path = dir) => {
+    const r = await window.api.terminal.open({ hostId: target.hostId, host: target.host, port: target.port, label: target.label, cwd: path })
+    if (!r.ok) return showToast(r.code === 'NEED_CREDS' ? 'Kredensial server ini belum tersimpan di vault. Buka terminal dari halaman Server untuk mengisinya.' : r.message)
+    showToast(r.data.auto ? `Terminal dibuka di ${path}` : `Terminal dibuka di ${path}. Masukkan password di terminal.`)
+  }
+
   const openRemote = (en: PaneEntry) => {
     if (en.dir) void load(sid, joinPath(dir, en.name))
     else void edit(en)
@@ -551,6 +559,7 @@ export function FileManager({ target }: { target: FmTarget }) {
         ...(local ? [] : [{ label: 'Berkas baru', icon: <FilePlus />, run: () => void newFile() }]),
         pasteItem,
         'sep',
+        ...(local ? [] : [{ label: 'Buka terminal di sini', icon: <SquareTerminal />, run: () => void openTerminal() }]),
         { label: 'Muat ulang', icon: <RefreshCw />, hint: 'Ctrl+R', run: () => void (local ? reloadLocal() : reload()) },
         { label: 'Salin path folder ini', icon: <ClipboardCopy />, run: () => void copyText(here, 'Path disalin') }
       ]
@@ -566,6 +575,7 @@ export function FileManager({ target }: { target: FmTarget }) {
           : [{ label: 'Edit di VS Code', icon: <SquarePen />, hint: 'Enter', run: () => void edit(en) }]
     return [
       ...open,
+      ...(!local && single && en.dir ? [{ label: 'Buka terminal di folder ini', icon: <SquareTerminal />, run: () => void openTerminal(joinPath(dir, en.name)) }] : []),
       local
         ? { label: 'Unggah ke server', icon: <Upload />, run: () => void uploadNames(names) }
         : { label: 'Unduh ke folder lokal', icon: <Download />, disabled: !ldir, run: () => void downloadNames(names) },
@@ -597,6 +607,11 @@ export function FileManager({ target }: { target: FmTarget }) {
           </h2>
           {session && <span className="muted small">login sebagai {session.label.split('@')[0]}</span>}
           <span className="spacer" />
+          {phase === 'ready' && (
+            <button onClick={() => void openTerminal()} title={`Buka terminal SSH di ${dir}`}>
+              <SquareTerminal /> Terminal
+            </button>
+          )}
           <button onClick={() => window.close()}>Tutup</button>
         </div>
 
