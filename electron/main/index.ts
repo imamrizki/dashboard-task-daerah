@@ -93,9 +93,14 @@ if (!app.requestSingleInstanceLock()) {
   // Tutup semua sesi SFTP dan hapus berkas temp hasil "edit di VS Code".
   app.on('before-quit', () => {
     quitting = true
-    Redmine.stop()
-    Updater.stop()
-    manager.closeAll()
+    // Pembersihan saat keluar tidak boleh melempar: error di sini memunculkan dialog dan bisa menggagalkan pembaruan.
+    for (const step of [() => Redmine.stop(), () => Updater.stop(), () => manager.closeAll()]) {
+      try {
+        step()
+      } catch (e) {
+        console.error('[quit] pembersihan gagal:', e)
+      }
+    }
   })
 
   app.on('window-all-closed', () => {

@@ -4,6 +4,12 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.27 · 2026-12-10
+
+- **Perbaikan error saat "Mulai ulang & perbarui"**: dialog "A JavaScript error occurred in the main process
+  (ENOTEMPTY)" tidak muncul lagi. Folder temp "Edit di VS Code" yang masih terkunci Windows kini tidak menggagalkan
+  proses keluar aplikasi. Dialog mungkin masih muncul sekali saat memperbarui dari versi lama; tekan OK saja.
+
 ## 2.1.26 · 2026-12-10
 
 - **Buka terminal dari file manager**: tombol **Terminal** di header file manager membuka terminal SSH langsung di folder

@@ -181,7 +181,13 @@ export class SftpManager {
     for (const local of this.edits.keys()) unwatchFile(local)
     this.edits.clear()
     this.logins.clear()
-    rmSync(this.deps.editDir, { recursive: true, force: true })
+    try {
+      // Di Windows berkas yang masih dibuka VS Code/antivirus bisa membuat folder gagal dihapus (ENOTEMPTY/EBUSY/EPERM).
+      // Sisa folder temp tidak berbahaya; jangan sampai menggagalkan proses keluar aplikasi.
+      rmSync(this.deps.editDir, { recursive: true, force: true, maxRetries: 2, retryDelay: 50 })
+    } catch {
+      /* biarkan; dicoba lagi saat keluar berikutnya */
+    }
     if (this.timer) clearInterval(this.timer)
     this.timer = null
   }
