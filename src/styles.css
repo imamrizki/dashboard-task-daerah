@@ -1249,6 +1249,26 @@ button {
   margin-top: 8px;
 }
 
+.task-links-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Pemisah antar kelompok produk. */
+.task-links-group + .task-links-group {
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+}
+
+.task-links-prod {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
 .task-link {
   display: inline-flex;
   align-items: center;

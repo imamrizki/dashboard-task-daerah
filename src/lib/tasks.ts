@@ -122,12 +122,14 @@ export function deploysOn(rows: TaskRow[], date: string): TaskRow[] {
   return rows.filter((r) => r.issue.deployDate.slice(0, 10) === date && r.bucket !== 'done')
 }
 
-// Baris server daerah untuk sebuah task: daerah + produk yang sama. Bila produk tidak cocok dan daerah itu hanya punya
-// satu baris, baris itu yang dipakai. null bila daerah belum terpetakan atau tidak bisa dipastikan.
-export function serverItemFor(issue: RmIssue, items: ServerItem[], projectMap: Record<string, string>): ServerItem | null {
+// Baris server daerah untuk sebuah task: daerah + produk yang sama. Bila produk task kosong atau tidak cocok (mis. Bug Fix
+// tanpa isian produk), semua baris daerah itu dikembalikan supaya tautannya tetap bisa dibuka per produk.
+// Kosong bila daerah belum terpetakan.
+export function serverItemsFor(issue: RmIssue, items: ServerItem[], projectMap: Record<string, string>): ServerItem[] {
   const area = matchArea(buildAreaIndex(items), issue.projectId, issue.projectName, projectMap)
-  if (!area) return null
+  if (!area) return []
   const inArea = items.filter((i) => i.kode_area === area.code)
   const key = areaProductKey(area.code, productName(issue.product))
-  return inArea.find((i) => areaProductKey(i.kode_area, i.produk) === key) ?? (inArea.length === 1 ? inArea[0] : null)
+  const exact = inArea.find((i) => areaProductKey(i.kode_area, i.produk) === key)
+  return exact ? [exact] : inArea
 }

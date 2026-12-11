@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { issueUrl } from '../../shared/redmine'
 import type { RmChange, RmIssueDetail, RmIssueMeta, RmOption, RmRelated } from '../../shared/types'
 import { fmtDay, keyFields } from '../lib/taskFields'
-import { serverItemFor } from '../lib/tasks'
+import { serverItemsFor } from '../lib/tasks'
 import { useTaskRows } from '../lib/useTaskRows'
 import { useRm } from '../rmStore'
 import { useStore } from '../store'
@@ -170,11 +170,11 @@ export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolea
   // Baris server daerah task ini (untuk tombol tautan Publik, Tagihan, Staging, Devel, Repo).
   const items = useStore((s) => s.dataset?.items)
   const projectMap = useRm((s) => s.settings?.projectMap)
-  const serverItem = useMemo(
-    () => (issue && items ? serverItemFor(issue, items, projectMap ?? {}) : null),
+  const serverItems = useMemo(
+    () => (issue && items ? serverItemsFor(issue, items, projectMap ?? {}) : []),
     [issue, items, projectMap]
   )
-  const areaCode = row?.area?.code ?? serverItem?.kode_area
+  const areaCode = row?.area?.code ?? serverItems[0]?.kode_area
 
   const toServer = () => {
     if (!areaCode) return
@@ -217,7 +217,7 @@ export function TaskDetail({ id, hidden = false }: { id: number; hidden?: boolea
               {issue?.tracker ?? 'Task'} <TaskNo id={id} link={false} />
             </h2>
             {issue?.projectName && <p className="muted task-head-area">{issue.projectName}</p>}
-            {serverItem && <AreaLinks item={serverItem} />}
+            {serverItems.length > 0 && <AreaLinks items={serverItems} />}
             <div className="task-head-actions">
               {detail && !editing && (
                 <button onClick={() => setEditing(true)}>

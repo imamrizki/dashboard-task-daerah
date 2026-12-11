@@ -4,6 +4,12 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.28 · 2026-12-11
+
+- **Tombol tautan daerah di semua tracker**: tombol Publik, Tagihan, Staging, Devel dan Repo di detail task kini juga
+  muncul untuk Bug Fix dan tracker lain yang tidak mengisi Produk. Bila daerahnya punya beberapa produk, tautan
+  ditampilkan per produk dengan label nama produknya.
+
 ## 2.1.27 · 2026-12-10
 
 - **Perbaikan error saat "Mulai ulang & perbarui"**: dialog "A JavaScript error occurred in the main process

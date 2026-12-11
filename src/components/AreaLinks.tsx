@@ -15,20 +15,36 @@ export function serverLinks(item: ServerItem): [LucideIcon, string, string][] {
   return links.filter(([, , v]) => v)
 }
 
-// Tombol pintas di modal task: membuka tautan pertama dari tiap isian di browser.
-export function AreaLinks({ item }: { item: ServerItem }) {
-  const openLink = useStore((s) => s.openLink)
-  const links = serverLinks(item).flatMap(([Icon, label, value]) => {
+const firstLinks = (item: ServerItem) =>
+  serverLinks(item).flatMap(([Icon, label, value]) => {
     const href = splitLinks(value).find((s) => s.href)?.href
     return href ? [{ Icon, label, href }] : []
   })
-  if (links.length === 0) return null
+
+// Tombol pintas di modal task: membuka tautan pertama dari tiap isian di browser. Bila task tidak menyebut produk dan
+// daerahnya punya beberapa produk, tautan dikelompokkan per produk.
+export function AreaLinks({ items }: { items: ServerItem[] }) {
+  const openLink = useStore((s) => s.openLink)
+  const groups = items.map((item) => ({ product: item.produk, links: firstLinks(item) })).filter((g) => g.links.length > 0)
+  if (groups.length === 0) return null
+  const many = groups.length > 1
   return (
     <nav className="task-links" aria-label="Tautan daerah">
-      {links.map(({ Icon, label, href }) => (
-        <button key={label} type="button" className="task-link" onClick={() => void openLink(href)} title={`Buka ${label} · ${href}`}>
-          <Icon /> {label}
-        </button>
+      {groups.map(({ product, links }, gi) => (
+        <span key={`${product}-${gi}`} className="task-links-group">
+          {many && <span className="task-links-prod">{product || 'Lainnya'}</span>}
+          {links.map(({ Icon, label, href }) => (
+            <button
+              key={label}
+              type="button"
+              className="task-link"
+              onClick={() => void openLink(href)}
+              title={`Buka ${label}${many ? ` ${product}` : ''} · ${href}`}
+            >
+              <Icon /> {label}
+            </button>
+          ))}
+        </span>
       ))}
     </nav>
   )
