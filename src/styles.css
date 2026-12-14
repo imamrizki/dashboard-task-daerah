@@ -1879,6 +1879,174 @@ button {
   }
 }
 
+/* ---- Pengaturan Task: isian dikelompokkan per kartu ---- */
+.set-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.set-card h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.set-card h5 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.set-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.set-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.set-card-foot .notice {
+  flex: 1;
+  min-width: 200px;
+  margin: 0;
+}
+
+/* Kartu yang bisa dilipat: judul + ringkasan di summary. */
+details.set-card {
+  gap: 0;
+}
+
+details.set-card > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  list-style: none;
+  color: var(--text);
+}
+
+details.set-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.set-card > summary::before {
+  content: '▸';
+  color: var(--muted);
+  font-size: 11px;
+  transition: transform 0.15s;
+}
+
+details.set-card[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+details.set-card[open] > summary {
+  margin-bottom: 12px;
+}
+
+details.set-card > :not(summary) + :not(summary) {
+  margin-top: 10px;
+}
+
+/* Subbagian di dalam kartu, dipisah garis tipis. */
+.set-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.set-group + .set-group {
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+details.set-card .set-group + .set-group {
+  margin-top: 12px;
+}
+
+/* Checkbox berlabel panjang: kotak sejajar baris pertama teks. */
+.rm-settings label.check {
+  align-items: flex-start;
+  color: var(--text);
+}
+
+.rm-settings label.check input {
+  margin-top: 2px;
+  flex: none;
+}
+
+.rm-settings label.check > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rm-settings label.check:has(input:disabled) {
+  opacity: 0.55;
+}
+
+.set-checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.set-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rm-settings label.chip-check {
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.rm-settings label.chip-check input {
+  margin: 0;
+}
+
+.rm-settings label.chip-check:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.row.r4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  .set-checks {
+    grid-template-columns: 1fr;
+  }
+
+  .row.r4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.settings-form > .actions:last-child .notice {
+  margin: 0;
+  padding: 6px 10px;
+}
+
 /* Baris tombol form pengaturan menempel di bawah agar tetap terlihat saat form panjang (mis. tab Task). */
 .settings-form > .actions:last-child {
   position: sticky;
