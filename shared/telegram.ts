@@ -12,7 +12,7 @@ export const TG_KINDS: { id: TgKind; label: string }[] = [
   { id: 'due', label: 'Jatuh tempo hari ini dan lewat jatuh tempo' },
   { id: 'deploy', label: 'Jadwal deploy hari ini' },
   { id: 'sla', label: 'SLA hampir habis / lewat (butuh SLA aktif)' },
-  { id: 'queue', label: 'Task baru di antrean tim (grup) · bisa ramai' }
+  { id: 'queue', label: 'Task baru masuk ke tim yang dipantau · bisa ramai' }
 ]
 
 export interface TelegramSettings {

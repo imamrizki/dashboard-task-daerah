@@ -291,6 +291,11 @@ export interface RedmineSettings {
   doneStatuses: string[]
   // Koreksi pemetaan manual: id proyek Redmine -> kode_area daerah.
   projectMap: Record<string, string>
+  // Pantau tim: task yang ditugaskan ke grup berikut ikut diambil (di luar task saya/grup saya), tampil di tab "Pantau tim".
+  watchEnabled: boolean
+  watchTeams: RmOption[]
+  // true = termasuk task yang sudah diambil anggota tim (filter Redmine "Assignee's group"), bukan hanya yang masih di grup.
+  watchMembers: boolean
   // Pemantauan SLA sesuai Pedoman SLA Tim Produksi V-TAX.
   sla: SlaSettings
 }
@@ -364,6 +369,9 @@ export const DEFAULT_REDMINE_SETTINGS: RedmineSettings = {
   waitingStatuses: ['Ready to test', 'Testing', 'Request for FAT', 'FAT', 'Finish FAT', 'Resolved'],
   doneStatuses: ['Deployed', 'Closed', 'Rejected'],
   projectMap: {},
+  watchEnabled: false,
+  watchTeams: [],
+  watchMembers: false,
   sla: {
     enabled: true,
     notify: true,
@@ -425,6 +433,8 @@ export interface RmIssue {
   log?: SlaEvent[]
   // Versi format riwayat; riwayat versi lama diambil ulang.
   logV?: number
+  // Hanya untuk task pantauan tim: tim yang dipantau (task ini bukan milik saya/grup saya). Tidak ikut notifikasi, SLA, maupun poin.
+  watch?: RmOption
   // Hanya di snapshot.past: saat task terlihat keluar dari daftar saya (dipakai bila riwayat terakhirnya tidak bisa diambil).
   goneAt?: string
 }
@@ -498,6 +508,11 @@ export interface RmIssueDetail {
 export interface RmOption {
   id: number
   name: string
+}
+
+// Pilihan tim (grup Redmine) untuk Pantau tim; mine = grup yang saya ikuti.
+export interface RmTeam extends RmOption {
+  mine: boolean
 }
 
 // Definisi custom field task. Hanya tersedia bila akun boleh membaca /custom_fields.json (biasanya admin).

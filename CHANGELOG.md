@@ -4,6 +4,17 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.29 · 2026-12-14
+
+- **Pantau tim** (Pengaturan → Task → Pantau tim): pilih tim seperti "Team PBB BPHTB", "Team Add Ons" atau
+  "Team PDL Retribusi" untuk memantau task yang ditugaskan ke tim tersebut di tab baru **Pantau tim** pada menu Tugas.
+  Bisa juga ikut memantau task yang ditugaskan ke anggota tim. Grup yang Anda ikuti diberi tanda **grup saya** dan
+  tampil paling depan di daftar pilihan.
+- Tab **Antrean tim** dihapus: task grup kini hanya tampil di Pantau tim bila grupnya dipilih. Notifikasi "Task baru
+  masuk ke tim yang dipantau" (desktop dan Telegram) menyebut nama timnya. Tautan di Beranda membuka tab Pantau tim.
+- **Pengaturan Task dirapikan** menjadi kartu per bagian; uji koneksi ada di kartu Koneksi, peran dan hari kerja berupa pil.
+- File manager: teks petunjuk seret/salin selalu tampil di baris sendiri di bawah toolbar.
+
 ## 2.1.28 · 2026-12-11
 
 - **Tombol tautan daerah di semua tracker**: tombol Publik, Tagihan, Staging, Devel dan Repo di detail task kini juga

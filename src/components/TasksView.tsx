@@ -13,10 +13,10 @@ import { fmtDateTime as fmtDate, fmtDue, fmtTime, Kpi, SlaCell, trackerClass } f
 import { CopyTaskLink, TaskNo } from './TaskNo'
 
 const BUCKETS: { id: Bucket; label: string; hint: string }[] = [
-  { id: 'queue', label: 'Antrean tim', hint: 'Ditugaskan ke grup Anda, belum diambil' },
   { id: 'mine', label: 'Tugas Saya', hint: 'New, In Progress, Feedback, Failed, Test-Passed, Pending: perlu tindakan Anda' },
   { id: 'waiting', label: 'Menunggu', hint: 'Ready to test, Testing, FAT, Resolved: bola di pihak lain' },
-  { id: 'done', label: 'Selesai', hint: 'Deployed, Closed, Rejected' }
+  { id: 'done', label: 'Selesai', hint: 'Deployed, Closed, Rejected' },
+  { id: 'watch', label: 'Pantau tim', hint: 'Task terbuka tim yang dipilih di Pengaturan → Task → Pantau tim' }
 ]
 
 const hasDeploy = (r: TaskRow) => r.issue.deployDate.trim() !== ''
@@ -44,7 +44,7 @@ export function TasksView() {
   }, [allRows, from, to, areaKey, query])
 
   const byBucket = useMemo(() => {
-    const m: Record<Bucket, TaskRow[]> = { mine: [], waiting: [], queue: [], done: [] }
+    const m: Record<Bucket, TaskRow[]> = { mine: [], waiting: [], done: [], watch: [] }
     for (const r of filtered) m[r.bucket].push(r)
     return m
   }, [filtered])
@@ -114,6 +114,9 @@ export function TasksView() {
   const slaOverCount = tabRows.filter(slaOver).length
   const slaWarnCount = tabRows.filter(slaWarn).length
   const tabLabel = BUCKETS.find((b) => b.id === bucket)?.label ?? ''
+  // Tab Pantau tim hanya muncul bila diaktifkan (atau masih ada data pantauan tersimpan).
+  const buckets = BUCKETS.filter((b) => b.id !== 'watch' || settings.watchEnabled || byBucket.watch.length > 0)
+  const watchMode = bucket === 'watch'
   // Poin task milik saya (bukan antrean grup, bukan Bug Fix). Dengan rentang tanggal: menurut pembagian harian (kapasitas per hari,
   // kelebihan dibawa ke hari kerja berikutnya). Tanpa rentang: jumlah poin semua task yang lolos filter.
   const ranged = !!(from || to)
@@ -169,7 +172,7 @@ export function TasksView() {
           aria-label="Cari task"
         />
         <div className="segmented" role="tablist" aria-label="Kelompok task">
-          {BUCKETS.map((b) => (
+          {buckets.map((b) => (
             <button
               key={b.id}
               role="tab"
@@ -320,7 +323,7 @@ export function TasksView() {
                 <th>Proyek</th>
                 <th>Tracker</th>
                 <th>Subject</th>
-                <th>Produk</th>
+                <th>{watchMode ? 'Tim / Ditugaskan ke' : 'Produk'}</th>
                 <th>Status</th>
                 {settings.sla.enabled && <th>SLA</th>}
                 <th>Prioritas</th>
@@ -358,7 +361,14 @@ export function TasksView() {
                       <td className="subject" title={i.subject}>
                         {i.subject}
                       </td>
-                      <td>{productName(i.product) || '-'}</td>
+                      {watchMode ? (
+                        <td title={productName(i.product) ? `Produk: ${productName(i.product)}` : undefined}>
+                          <span className="muted small">{i.watch?.name}</span>
+                          {i.assignedTo && i.assignedTo.id !== i.watch?.id && <div>{i.assignedTo.name}</div>}
+                        </td>
+                      ) : (
+                        <td>{productName(i.product) || '-'}</td>
+                      )}
                       <td>
                         <span className="badge badge-version">{i.status.name}</span>
                       </td>

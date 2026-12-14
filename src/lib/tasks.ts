@@ -119,7 +119,7 @@ export function inDateRange(issue: RmIssue, field: DateField, from: string, to: 
 
 // Task terjadwal deploy pada tanggal tertentu yang belum selesai.
 export function deploysOn(rows: TaskRow[], date: string): TaskRow[] {
-  return rows.filter((r) => r.issue.deployDate.slice(0, 10) === date && r.bucket !== 'done')
+  return rows.filter((r) => r.issue.deployDate.slice(0, 10) === date && r.bucket !== 'done' && r.bucket !== 'watch')
 }
 
 // Baris server daerah untuk sebuah task: daerah + produk yang sama. Bila produk task kosong atau tidak cocok (mis. Bug Fix

@@ -12,6 +12,7 @@ import type {
   RmIssue,
   RmJournal,
   RmOption,
+  RmTeam,
   RmRef,
   RmStatus
 } from '../../shared/types'
@@ -116,6 +117,7 @@ export function shouldRunInTray(): boolean {
 
 let me: RmRef | null = null
 let myGroups: number[] = []
+let myGroupNames: RmOption[] = []
 let statuses: RmStatus[] = []
 let priorities: RmOption[] = []
 let lastError: RedmineState['lastError'] = null
@@ -153,6 +155,7 @@ async function ensureMe(cfg: C.RmConfig): Promise<RmRef> {
     const u = await C.getCurrentUser(cfg, electronFetch)
     me = { id: u.id, name: u.name }
     myGroups = u.groups
+    myGroupNames = u.groupNames
   }
   return me
 }
@@ -214,26 +217,30 @@ async function collectEvents(
 ): Promise<{ events: NotifyEvent[]; stateKeys: string[] }> {
   const st = await ensureStatuses(cfg).catch(() => statuses)
   // Task tertutup hanya untuk tampilan riwayat: tidak ikut deteksi perubahan maupun pengingat.
-  const nextOpen = next.issues.filter((i) => !i.closed)
-  const changes = detectChanges(prev && prev.me.id === who.id ? prev.issues.filter((i) => !i.closed) : null, nextOpen)
+  // Task pantauan tim hanya diperhatikan selama masih ditugaskan ke tim itu sendiri (antrean), dan hanya untuk peristiwa
+  // "task baru di tim"; yang sudah diambil anggota tim tidak memicu notifikasi.
+  const tracked = (i: RmIssue) => !i.closed && (!i.watch || i.assignedTo?.id === i.watch.id)
+  const nextOpen = next.issues.filter(tracked)
+  const changes = detectChanges(prev && prev.me.id === who.id ? prev.issues.filter(tracked) : null, nextOpen)
   const events: NotifyEvent[] = []
   let fetched = 0
   for (const c of changes) {
     let journals: RmJournal[] | null = null
-    if (needsJournals(c) && fetched < MAX_JOURNAL_FETCH) {
+    if (needsJournals(c) && !c.issue.watch && fetched < MAX_JOURNAL_FETCH) {
       fetched++
       // Galat jaringan di sini membatalkan putaran (snapshot tidak disimpan) sehingga perubahan terdeteksi lagi nanti.
+      // (Task pantauan tim tidak butuh jurnal: hanya peristiwa "task baru di tim" yang dipakai.)
       journals = (await C.getIssue(cfg, electronFetch, c.issue.id, who.id, st)).journals
     }
     const e = classifyChange(c, journals, who, settings)
-    if (e) events.push(e)
+    if (e && (!c.issue.watch || e.kind === 'queue')) events.push(e)
   }
   const now = new Date()
   const persisted = loadPersisted()
   const timed = [
     ...dueEvents(nextOpen, localDate(now), settings, persisted.notified),
     ...deployEvents(nextOpen, now, settings, persisted.notified),
-    ...slaEvents(next.issues, settings, now.getTime(), persisted.notified, next.groupIds, next.me.id, next.past)
+    ...slaEvents(next.issues.filter((i) => !i.watch || i.log), settings, now.getTime(), persisted.notified, next.groupIds, next.me.id, next.past)
   ]
   return { events: [...events, ...timed], stateKeys: timed.map((e) => e.key) }
 }
@@ -311,6 +318,26 @@ async function collectPast(cfg: C.RmConfig, settings: RedmineSettings, prev: Red
     .slice(0, MAX_PAST)
 }
 
+// ---------- pantau tim ----------
+
+// Task terbuka tim yang dipantau (Pengaturan → Task → Pantau tim). Galat satu tim tidak menggagalkan polling:
+// task tim itu dari snapshot sebelumnya dipakai lagi. Hanya API key ditolak yang diteruskan.
+async function collectWatched(cfg: C.RmConfig, settings: RedmineSettings, prev: RedmineSnapshot | null, whoId: number, ownIds: Set<number>): Promise<RmIssue[]> {
+  if (!settings.watchEnabled || settings.watchTeams.length === 0) return []
+  const out = new Map<number, RmIssue>()
+  for (const team of settings.watchTeams) {
+    let list: RmIssue[]
+    try {
+      list = await C.listTeamIssues(cfg, electronFetch, whoId, team.id, settings.watchMembers)
+    } catch (e) {
+      if (e instanceof AppError && e.code === 'AUTH') throw e
+      list = (prev?.issues ?? []).filter((i) => i.watch?.id === team.id)
+    }
+    for (const i of list) if (!ownIds.has(i.id) && !out.has(i.id)) out.set(i.id, { ...i, watch: team, log: undefined, logV: undefined })
+  }
+  return [...out.values()]
+}
+
 // ---------- polling ----------
 
 function runPoll(): Promise<RedmineSnapshot> {
@@ -324,11 +351,22 @@ function runPoll(): Promise<RedmineSnapshot> {
     const since = localDate(new Date(Date.now() - CLOSED_DAYS * 86_400_000))
     const closed = await C.listMyClosedIssues(cfg, electronFetch, who.id, since).catch(() => (prev?.issues ?? []).filter((i) => i.closed))
     const openIds = new Set(open.map((i) => i.id))
-    const issues = [...open, ...closed.filter((i) => !openIds.has(i.id))]
-    await attachLogs(cfg, settings, prev, issues)
-    const past = await collectPast(cfg, settings, prev, issues, who.id)
-    // Grup dari profil, ditambah assignee task antrean (assigned_to_id=me tanpa ditugaskan langsung ke saya = grup saya).
-    const groupIds = [...new Set([...myGroups, ...issues.filter((i) => !i.mine && i.assignedTo).map((i) => i.assignedTo!.id)])]
+    // assigned_to_id=me juga memuat task yang ditugaskan ke grup saya. Task grup hanya ditampilkan bila grup itu dipilih
+    // di Pantau tim (sumber tunggal pemantauan tim); task grup yang tertutup tidak diambil.
+    const groupOpen = open.filter((i) => !i.mine)
+    // Grup dari profil, ditambah assignee task grup (assigned_to_id=me tanpa ditugaskan langsung ke saya = grup saya).
+    const groupIds = [...new Set([...myGroups, ...groupOpen.filter((i) => i.assignedTo).map((i) => i.assignedTo!.id)])]
+    const selected = new Map((settings.watchEnabled ? settings.watchTeams : []).map((t) => [t.id, t]))
+    const fromGroups = groupOpen.flatMap((i) => {
+      const team = i.assignedTo ? selected.get(i.assignedTo.id) : undefined
+      return team ? [{ ...i, watch: team }] : []
+    })
+    const own = [...open.filter((i) => i.mine), ...fromGroups, ...closed.filter((i) => i.mine && !openIds.has(i.id))]
+    await attachLogs(cfg, settings, prev, own)
+    const past = await collectPast(cfg, settings, prev, own, who.id)
+    // Task tim yang dipantau ditambahkan terakhir (yang sudah ada di daftar saya tidak diduplikasi).
+    const watched = await collectWatched(cfg, settings, prev, who.id, new Set(own.map((i) => i.id)))
+    const issues = [...own, ...watched]
     const next: RedmineSnapshot = { version: 1, syncedAt: new Date().toISOString(), me: who, issues, groupIds, past }
 
     // Peristiwa disusun untuk gabungan saluran (desktop dan Telegram), lalu disaring per saluran.
@@ -543,6 +581,24 @@ export async function issueMeta(projectId: number): Promise<RmIssueMeta> {
   const meta = await C.getIssueMeta(cfg, electronFetch, projectId)
   metaCache.set(projectId, { at: Date.now(), meta })
   return meta
+}
+
+// Pilihan tim untuk Pantau tim: grup Redmine (dari /groups.json, atau dari keanggotaan proyek task saya), ditambah grup
+// yang sudah dipilih dan grup assignee task antrean di snapshot.
+export async function teams(): Promise<RmTeam[]> {
+  const { cfg, settings } = activeConfig()
+  const who = await ensureMe(cfg)
+  const snap = loadSnapshot()
+  const own = (snap?.issues ?? []).filter((i) => !i.watch)
+  const list = await C.listGroups(cfg, electronFetch, own.map((i) => i.projectId))
+  const out = new Map(list.map((g) => [g.id, g.name]))
+  for (const g of myGroupNames) if (!out.has(g.id)) out.set(g.id, g.name)
+  for (const t of settings.watchTeams) if (!out.has(t.id)) out.set(t.id, t.name)
+  for (const i of own) if (!i.mine && i.assignedTo && i.assignedTo.id !== who.id && !out.has(i.assignedTo.id)) out.set(i.assignedTo.id, i.assignedTo.name)
+  const mineIds = new Set([...myGroups, ...(snap?.groupIds ?? [])])
+  return [...out]
+    .map(([id, name]) => ({ id, name, mine: mineIds.has(id) }))
+    .sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name))
 }
 
 export function testNotify(): void {

@@ -2032,6 +2032,40 @@ details.set-card .set-group + .set-group {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+/* Pantau tim: cari + muat daftar, pilihan tim berupa pil yang bisa digulir bila banyak. */
+.team-pick-bar {
+  display: flex;
+  gap: 8px;
+}
+
+.team-pick-bar input {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-chips {
+  max-height: 160px;
+  overflow: auto;
+}
+
+.team-mine {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.rm-settings label.chip-check.is-mine {
+  border-style: dashed;
+}
+
+.set-group.is-off .hint {
+  opacity: 0.6;
+}
+
 @media (max-width: 900px) {
   .set-checks {
     grid-template-columns: 1fr;

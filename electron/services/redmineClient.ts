@@ -22,7 +22,8 @@ export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>
 const PAGE = 100
 const MAX_PAGES = 5
 
-type Query = Record<string, string | number>
+// Nilai array dikirim sebagai parameter berulang (mis. f[]=a&f[]=b untuk filter Redmine).
+type Query = Record<string, string | number | string[]>
 
 function messageFromErrors(body: unknown): string {
   const errors = (body as { errors?: unknown })?.errors
@@ -40,7 +41,10 @@ async function request(
   raw?: Uint8Array
 ): Promise<unknown> {
   const url = new URL(cfg.baseUrl.replace(/\/+$/, '') + path)
-  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, String(v))
+  for (const [k, v] of Object.entries(query)) {
+    if (Array.isArray(v)) for (const x of v) url.searchParams.append(k, x)
+    else url.searchParams.set(k, String(v))
+  }
 
   const headers: Record<string, string> = { Accept: 'application/json', 'X-Redmine-API-Key': cfg.apiKey }
   let payload: string | Uint8Array | undefined
@@ -91,13 +95,20 @@ async function request(
 }
 
 // groups: id grup tempat pengguna menjadi anggota (untuk membedakan penugasan ke grup/antrean dari penugasan ke orang).
-export async function getCurrentUser(cfg: RmConfig, fetchFn: FetchFn): Promise<{ id: number; login: string; name: string; groups: number[] }> {
+// groupNames: id dan nama grup yang sama (untuk menandai "grup saya" di pilihan Pantau tim).
+export async function getCurrentUser(
+  cfg: RmConfig,
+  fetchFn: FetchFn
+): Promise<{ id: number; login: string; name: string; groups: number[]; groupNames: RmOption[] }> {
   const json = (await request(cfg, fetchFn, 'GET', '/users/current.json', { include: 'groups' })) as { user?: Record<string, unknown> } | null
   const u = json?.user
   if (!u || typeof u.id !== 'number') throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat data pengguna.')
   const name = `${typeof u.firstname === 'string' ? u.firstname : ''} ${typeof u.lastname === 'string' ? u.lastname : ''}`.replace(/\s+/g, ' ').trim()
-  const groups = Array.isArray(u.groups) ? u.groups.map((g) => (g as { id?: unknown })?.id).filter((id): id is number => typeof id === 'number') : []
-  return { id: u.id, login: typeof u.login === 'string' ? u.login : '', name: name || String(u.login ?? ''), groups }
+  const groupNames = (Array.isArray(u.groups) ? u.groups : [])
+    .map((g) => g as { id?: unknown; name?: unknown })
+    .filter((g): g is { id: number; name?: unknown } => typeof g?.id === 'number')
+    .map((g) => ({ id: g.id, name: (typeof g.name === 'string' ? g.name : String(g.id)).replace(/\s+/g, ' ').trim() }))
+  return { id: u.id, login: typeof u.login === 'string' ? u.login : '', name: name || String(u.login ?? ''), groups: groupNames.map((g) => g.id), groupNames }
 }
 
 export async function listStatuses(cfg: RmConfig, fetchFn: FetchFn): Promise<RmStatus[]> {
@@ -152,6 +163,62 @@ export async function listMyClosedIssues(cfg: RmConfig, fetchFn: FetchFn, meId: 
     if (json.issues.length < PAGE || (page + 1) * PAGE >= total) break
   }
   return out
+}
+
+// Task terbuka milik satu tim (grup) untuk fitur Pantau tim. members=false: hanya yang masih ditugaskan ke grup itu;
+// members=true: termasuk yang sudah diambil anggotanya (filter Redmine "Assignee's group", grup itu sendiri ikut).
+export async function listTeamIssues(cfg: RmConfig, fetchFn: FetchFn, meId: number, groupId: number, members: boolean): Promise<RmIssue[]> {
+  const out: RmIssue[] = []
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const base: Query = { sort: 'updated_on:desc', limit: PAGE, offset: page * PAGE }
+    const filter: Query = members
+      ? {
+          set_filter: '1',
+          'f[]': ['status_id', 'member_of_group'],
+          'op[status_id]': 'o',
+          'op[member_of_group]': '=',
+          'v[member_of_group][]': [String(groupId)]
+        }
+      : { assigned_to_id: groupId, status_id: 'open' }
+    const json = (await request(cfg, fetchFn, 'GET', '/issues.json', { ...base, ...filter })) as { issues?: unknown[]; total_count?: number } | null
+    if (!json || !Array.isArray(json.issues)) throw new AppError('BAD_RESPONSE', 'Respons Redmine tidak memuat daftar task.')
+    for (const raw of json.issues) {
+      const i = normalizeIssue(raw, meId)
+      if (i) out.push(i)
+    }
+    const total = typeof json.total_count === 'number' ? json.total_count : out.length
+    if (json.issues.length < PAGE || (page + 1) * PAGE >= total) break
+  }
+  return out
+}
+
+// Daftar grup (tim) untuk pilihan Pantau tim. /groups.json hanya untuk admin; bila ditolak, grup dikumpulkan dari
+// keanggotaan proyek-proyek yang diberikan (proyek task saya).
+export async function listGroups(cfg: RmConfig, fetchFn: FetchFn, projectIds: number[]): Promise<RmOption[]> {
+  const out = new Map<number, string>()
+  try {
+    const j = (await request(cfg, fetchFn, 'GET', '/groups.json', { limit: PAGE })) as { groups?: { id?: number; name?: string }[] } | null
+    for (const g of j?.groups ?? []) if (typeof g.id === 'number') out.set(g.id, g.name ?? String(g.id))
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'AUTH') throw err
+  }
+  if (out.size === 0) {
+    const queue = [...new Set(projectIds)].slice(0, 40)
+    const worker = async () => {
+      for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+        try {
+          const j = (await request(cfg, fetchFn, 'GET', `/projects/${id}/memberships.json`, { limit: PAGE })) as {
+            memberships?: { group?: { id?: number; name?: string } }[]
+          } | null
+          for (const m of j?.memberships ?? []) if (typeof m.group?.id === 'number') out.set(m.group.id, m.group.name ?? String(m.group.id))
+        } catch (err) {
+          if (err instanceof AppError && err.code === 'AUTH') throw err
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: 4 }, worker))
+  }
+  return [...out].map(([id, name]) => ({ id, name: name.replace(/\s+/g, ' ').trim() })).sort((a, b) => a.name.localeCompare(b.name))
 }
 
 export interface ProjectIssueQuery {

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ROLE_LABEL } from '../../shared/sla'
-import type { RedmineSettingsInput, RedmineSettingsView, SlaRole, SlaSettings } from '../../shared/types'
+import type { RedmineSettingsInput, RedmineSettingsView, RmOption, RmTeam, SlaRole, SlaSettings } from '../../shared/types'
 import { useRm } from '../rmStore'
 import { useStore } from '../store'
 
@@ -35,6 +35,13 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
   const [saveErr, setSaveErr] = useState<string | null>(null)
+  // Pilihan tim untuk Pantau tim; dimuat saat diminta (bisa butuh beberapa permintaan ke Redmine).
+  const [teams, setTeams] = useState<RmTeam[] | null>(null)
+  // Grup yang saya ikuti, dari sinkron terakhir (dipakai sebelum daftar tim dimuat).
+  const myGroupIds = useRm((s) => s.snapshot?.groupIds)
+  const [teamsBusy, setTeamsBusy] = useState(false)
+  const [teamsErr, setTeamsErr] = useState<string | null>(null)
+  const [teamQuery, setTeamQuery] = useState('')
 
   const set = <K extends keyof RedmineSettingsView>(key: K, value: RedmineSettingsView[K]) => setForm((f) => ({ ...f, [key]: value }))
   const setSla = <K extends keyof SlaSettings>(key: K, value: SlaSettings[K]) => setForm((f) => ({ ...f, sla: { ...f.sla, [key]: value } }))
@@ -59,6 +66,28 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
     setBusy(false)
     setNotice(r.ok ? { kind: 'ok', text: `Terhubung sebagai ${r.data.user} (${r.data.login}).` } : { kind: 'err', text: r.message })
   }
+
+  const loadTeams = async () => {
+    setTeamsBusy(true)
+    setTeamsErr(null)
+    const r = await window.api.redmine.teams()
+    setTeamsBusy(false)
+    if (r.ok) setTeams(r.data)
+    else setTeamsErr(r.code === 'NOT_CONFIGURED' ? 'Simpan URL dan API key Redmine dulu.' : r.message)
+  }
+  const isWatched = (id: number) => form.watchTeams.some((t) => t.id === id)
+  const toggleTeam = (t: RmOption) =>
+    set('watchTeams', isWatched(t.id) ? form.watchTeams.filter((x) => x.id !== t.id) : [...form.watchTeams, { id: t.id, name: t.name }])
+  // Daftar pilihan: hasil muat + tim terpilih (agar tetap terlihat walau belum dimuat), disaring kata kunci; grup saya di depan.
+  const teamOptions = (() => {
+    const mine = new Set([...(myGroupIds ?? []), ...(teams ?? []).filter((t) => t.mine).map((t) => t.id)])
+    const m = new Map<number, RmTeam>()
+    for (const t of [...(teams ?? []), ...form.watchTeams]) if (!m.has(t.id)) m.set(t.id, { id: t.id, name: t.name, mine: mine.has(t.id) })
+    const q = teamQuery.trim().toLowerCase()
+    return [...m.values()]
+      .filter((t) => !q || t.name.toLowerCase().includes(q))
+      .sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name))
+  })()
 
   const testNotify = async () => {
     const r = await window.api.redmine.testNotify()
@@ -142,6 +171,58 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
 
         <section className="set-card">
           <div className="set-card-head">
+            <h4>Pantau tim</h4>
+            <label className="check">
+              <input type="checkbox" checked={form.watchEnabled} onChange={(e) => set('watchEnabled', e.target.checked)} />
+              <span>Aktif</span>
+            </label>
+          </div>
+          <p className="hint">
+            Task terbuka tim terpilih tampil di tab <b>Pantau tim</b> di menu Tugas. Ini satu-satunya sumber task tim: task yang ditugaskan ke grup
+            Anda pun hanya tampil bila grupnya dipilih di sini. Task pantauan tidak dihitung di poin Anda; notifikasi hanya untuk task baru yang masuk
+            ke tim (opsi di Notifikasi desktop).
+          </p>
+          <div className={`set-group ${form.watchEnabled ? '' : 'is-off'}`}>
+            <div className="team-pick-bar">
+              <input
+                type="search"
+                placeholder="Cari tim, mis. Team PDL Retribusi"
+                value={teamQuery}
+                onChange={(e) => setTeamQuery(e.target.value)}
+                disabled={!form.watchEnabled}
+                aria-label="Cari tim"
+              />
+              <button type="button" onClick={() => void loadTeams()} disabled={teamsBusy || !form.watchEnabled}>
+                {teamsBusy ? 'Memuat…' : teams ? 'Muat ulang daftar tim' : 'Muat daftar tim'}
+              </button>
+            </div>
+            {teamsErr && <div className="notice err">{teamsErr}</div>}
+            {teamOptions.length > 0 ? (
+              <div className="set-chips team-chips">
+                {teamOptions.map((t) => (
+                  <label
+                    key={t.id}
+                    className={`check chip-check ${t.mine ? 'is-mine' : ''}`}
+                    title={t.mine ? 'Grup Anda: task yang ditugaskan ke grup ini hanya tampil bila grup ini dipilih' : undefined}
+                  >
+                    <input type="checkbox" checked={isWatched(t.id)} disabled={!form.watchEnabled} onChange={() => toggleTeam(t)} />
+                    <span>{t.name}</span>
+                    {t.mine && <em className="team-mine">grup saya</em>}
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="hint">
+                {teams ? 'Tidak ada tim yang cocok.' : 'Tekan "Muat daftar tim" untuk memilih tim (grup Redmine), misalnya Team PBB BPHTB atau Team Add Ons.'}
+              </p>
+            )}
+            <p className="hint">{form.watchTeams.length === 0 ? 'Belum ada tim dipilih.' : `${form.watchTeams.length} tim dipilih: ${form.watchTeams.map((t) => t.name).join(', ')}.`}</p>
+            {check('watchMembers', 'Sertakan task yang sudah diambil anggota tim (bukan hanya yang masih di antrean tim) · bisa banyak', !form.watchEnabled)}
+          </div>
+        </section>
+
+        <section className="set-card">
+          <div className="set-card-head">
             <h4>Notifikasi desktop</h4>
             <label className="check">
               <input type="checkbox" checked={form.notifyEnabled} onChange={(e) => set('notifyEnabled', e.target.checked)} />
@@ -154,7 +235,7 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
             {check('notifyDue', 'Jatuh tempo hari ini dan lewat jatuh tempo', !form.notifyEnabled)}
             {check('notifyDeploy', 'Jadwal deploy hari ini (Tanggal & Jam Deploy)', !form.notifyEnabled)}
             {check('notifyStatus', 'Perubahan status oleh orang lain (Test-Passed siap deploy, dikembalikan dari testing)', !form.notifyEnabled)}
-            {check('notifyTeamQueue', 'Task baru di antrean tim (grup) · bisa ramai', !form.notifyEnabled)}
+            {check('notifyTeamQueue', 'Task baru masuk ke tim yang dipantau · bisa ramai', !form.notifyEnabled)}
           </div>
           <div className="set-card-foot">
             <button type="button" onClick={() => void testNotify()}>
@@ -307,7 +388,7 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
               <textarea rows={3} value={done} onChange={(e) => setDone(e.target.value)} />
             </label>
           </div>
-          <p className="hint">Status lain dianggap “giliran saya”. Task yang ditugaskan ke grup masuk “Antrean tim”.</p>
+          <p className="hint">Status lain dianggap “giliran saya”. Task yang ditugaskan ke tim tampil di “Pantau tim” bila timnya dipilih.</p>
         </details>
 
         <div className="actions">

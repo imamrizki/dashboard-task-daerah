@@ -45,7 +45,8 @@ export function HomeView() {
   const configured = !!rmState?.configured
   const slaOn = !!rmSettings?.sla.enabled
   const mine = rows.filter((r) => r.bucket === 'mine')
-  const queue = rows.filter((r) => r.bucket === 'queue')
+  // Task tim yang dipantau dan masih di antrean tim itu (belum diambil anggota).
+  const queue = rows.filter((r) => r.bucket === 'watch' && r.issue.assignedTo?.id === r.issue.watch?.id)
   const overdue = mine.filter((r) => r.overdue).length
   const dueToday = mine.filter((r) => r.dueToday).length
   const over = mine.filter(slaOver).length
@@ -199,8 +200,8 @@ export function HomeView() {
             <footer className="panel-foot muted small">
               {action.length > MAX_ACTION && <span>+{action.length - MAX_ACTION} task lain. </span>}
               {queue.length > 0 && (
-                <button className="link-btn" onClick={() => goTasks('queue')}>
-                  {queue.length} task di antrean tim belum diambil <ArrowRight />
+                <button className="link-btn" onClick={() => goTasks('watch')}>
+                  {queue.length} task tim yang dipantau belum diambil <ArrowRight />
                 </button>
               )}
             </footer>

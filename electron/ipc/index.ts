@@ -143,6 +143,7 @@ export function registerIpc(onRedmineApplied: (s: RedmineSettings) => void, befo
   handle('redmine:attachment:open', async (_e, id: number) => (await RF.open(Number(id)), true as const))
   handle('redmine:attachment:save', (e, id: number) => RF.save(BrowserWindow.fromWebContents(e.sender), Number(id)))
   handle('redmine:meta', (_e, projectId: number) => R.issueMeta(Number(projectId)))
+  handle('redmine:teams', () => R.teams())
   handle('redmine:update', (_e, id: number, change: RedmineUpdate) => R.updateIssue(Number(id), change))
   handle('redmine:testNotify', () => (R.testNotify(), true as const))
   handle('telegram:get', () => TG.getView())

@@ -170,7 +170,8 @@ notifikasi, tray), dan **Vault SSH**.
 Server lama yang hanya menawarkan host key ssh-rsa/ssh-dss tetap didukung.
 
 **Task Redmine**
-- Menampilkan task yang ditugaskan ke Anda atau grup Anda, dikelompokkan (Tugas saya, Menunggu, Antrean tim, Selesai), dengan pencarian dan filter tanggal.
+- Menampilkan task yang ditugaskan ke Anda, dikelompokkan (Tugas saya, Menunggu, Selesai), dengan pencarian dan filter tanggal. Task tim (termasuk grup Anda)
+  tampil di tab Pantau tim bila timnya dipilih di Pengaturan → Task → Pantau tim.
 - Detail task bergaya Redmine: atribut, deskripsi, relasi dan subtask, lampiran, riwayat. Bisa diubah (status, properti, catat waktu, komentar) dengan konfirmasi sebelum dikirim.
 - Notifikasi desktop untuk task baru, perubahan status, komentar, jatuh tempo, dan jadwal deploy. Berjalan di tray agar polling tetap aktif.
 - Task dipetakan ke daerah, sehingga kartu server menampilkan jumlah task dan bisa langsung difilter.

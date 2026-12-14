@@ -7,6 +7,7 @@ import {
   type RmChange,
   type RmIssue,
   type RmJournal,
+  type RmOption,
   type RmRef,
   type RmRelated,
   type RmStatus,
@@ -204,16 +205,18 @@ export function normalizeLog(raw: unknown, statuses: RmStatus[], priorities: { i
 // ---------- kelompok status ----------
 
 // mine = giliran saya; queue = antrean grup tim; waiting = bola di pihak lain; done = selesai di sisi saya.
-export type Bucket = 'mine' | 'queue' | 'waiting' | 'done'
+// watch: task tim yang dipantau (Pengaturan → Task → Pantau tim), termasuk task grup saya yang belum diambil.
+export type Bucket = 'mine' | 'waiting' | 'done' | 'watch'
 
 type BucketConfig = Pick<RedmineSettings, 'waitingStatuses' | 'doneStatuses'>
 
 const inList = (list: string[], name: string) => list.some((x) => x.trim().toLowerCase() === name)
 
 export function bucketOf(issue: RmIssue, cfg: BucketConfig): Bucket {
+  // Task yang tidak ditugaskan langsung ke saya hanya datang lewat Pantau tim.
+  if (issue.watch || !issue.mine) return 'watch'
   const n = issue.status.name.trim().toLowerCase()
   if (inList(cfg.doneStatuses, n)) return 'done'
-  if (!issue.mine) return 'queue'
   if (inList(cfg.waitingStatuses, n)) return 'waiting'
   return 'mine'
 }
@@ -400,7 +403,7 @@ export function classifyChange(c: Change, journals: RmJournal[] | null, me: RmRe
       return event(issue, 'assigned', `assigned:${issue.id}:${stamp}`, 'Task baru untuk Anda', `${label(issue)} — ${snippet(issue.subject)}`)
     }
     if (!s.notifyTeamQueue) return null
-    return event(issue, 'queue', `queue:${issue.id}:${stamp}`, 'Task baru di antrean tim', `${label(issue)} — ${snippet(issue.subject)}`)
+    return event(issue, 'queue', `queue:${issue.id}:${stamp}`, issue.watch ? `Task baru di ${issue.watch.name}` : 'Task baru di antrean tim', `${label(issue)} — ${snippet(issue.subject)}`)
   }
 
   // Selebihnya hanya relevan bila ada jurnal dari orang lain sejak versi sebelumnya.
@@ -497,6 +500,19 @@ const intIn = (v: unknown, min: number, max: number, fallback: number): number =
 
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback)
 
+// Daftar tim (grup Redmine) yang dipantau: id unik, nama dipendekkan, maksimal 20 tim.
+export function sanitizeTeams(v: unknown): RmOption[] {
+  if (!Array.isArray(v)) return []
+  const out: RmOption[] = []
+  for (const x of v) {
+    const t = rec(x)
+    const id = t ? num(t.id) : null
+    if (!t || id === null || !Number.isInteger(id) || id <= 0 || out.some((o) => o.id === id) || out.length >= 20) continue
+    out.push({ id, name: (str(t.name).replace(/\s+/g, ' ').trim() || `Grup #${id}`).slice(0, 80) })
+  }
+  return out
+}
+
 export function sanitizeRedmineSettings(input: Partial<RedmineSettings>): RedmineSettings {
   const d = DEFAULT_REDMINE_SETTINGS
   const map: Record<string, string> = {}
@@ -522,6 +538,9 @@ export function sanitizeRedmineSettings(input: Partial<RedmineSettings>): Redmin
     waitingStatuses: nameList(input.waitingStatuses, d.waitingStatuses),
     doneStatuses: nameList(input.doneStatuses, d.doneStatuses),
     projectMap: map,
+    watchEnabled: bool(input.watchEnabled, d.watchEnabled),
+    watchTeams: sanitizeTeams(input.watchTeams),
+    watchMembers: bool(input.watchMembers, d.watchMembers),
     sla: sanitizeSla(input.sla)
   }
 }

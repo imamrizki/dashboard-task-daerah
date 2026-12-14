@@ -18,6 +18,7 @@ import {
   parseProjectName,
   productName,
   sanitizeRedmineSettings,
+  sanitizeTeams,
   validateRedmineBaseUrl
 } from './redmine'
 import { DEFAULT_REDMINE_SETTINGS, type RmIssue, type RmJournal, type RmStatus } from './types'
@@ -137,8 +138,24 @@ describe('bucketOf / overdue', () => {
     expect(bucketOf(issue(), S)).toBe('mine')
     expect(bucketOf(issue({ status: { id: 17, name: 'Ready to test' } }), S)).toBe('waiting')
     expect(bucketOf(issue({ status: { id: 8, name: 'Deployed' } }), S)).toBe('done')
-    expect(bucketOf(issue({ assigned_to: { id: 248, name: 'Team' }, status: { id: 1, name: 'New' } }), S)).toBe('queue')
+    // Task grup (bukan langsung ke saya) hanya lewat Pantau tim, tidak ada lagi kelompok antrean terpisah.
+    expect(bucketOf(issue({ assigned_to: { id: 248, name: 'Team' }, status: { id: 1, name: 'New' } }), S)).toBe('watch')
     expect(bucketOf(issue({ status: { id: 99, name: 'Status Baru' } }), S)).toBe('mine')
+  })
+  it('task pantauan tim selalu di kelompok watch, apa pun statusnya', () => {
+    const team = { id: 248, name: 'Team PDL Retribusi' }
+    expect(bucketOf({ ...issue({ assigned_to: team }), watch: team }, S)).toBe('watch')
+    expect(bucketOf({ ...issue({ status: { id: 8, name: 'Deployed' } }), watch: team }, S)).toBe('watch')
+  })
+  it('daftar tim pantauan: id bulat positif unik, nama dirapikan, maksimal 20', () => {
+    expect(sanitizeTeams([{ id: 2, name: ' Team  Add Ons ' }, { id: 2, name: 'dobel' }, { id: -1, name: 'x' }, { id: 1.5 }, 'x', { id: 9 }])).toEqual([
+      { id: 2, name: 'Team Add Ons' },
+      { id: 9, name: 'Grup #9' }
+    ])
+    expect(sanitizeTeams(Array.from({ length: 30 }, (_, i) => ({ id: i + 1, name: 't' })))).toHaveLength(20)
+    expect(sanitizeTeams('bukan array')).toEqual([])
+    const s = sanitizeRedmineSettings({ watchEnabled: true, watchTeams: [{ id: 7, name: 'Team PBB BPHTB' }] })
+    expect([s.watchEnabled, s.watchTeams, s.watchMembers]).toEqual([true, [{ id: 7, name: 'Team PBB BPHTB' }], false])
   })
   it('nama status tidak peka huruf besar/kecil', () => {
     expect(bucketOf(issue({ status: { id: 17, name: 'READY TO TEST' } }), S)).toBe('waiting')

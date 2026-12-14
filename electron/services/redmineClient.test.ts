@@ -6,8 +6,10 @@ import {
   getIssueTrackers,
   downloadAttachment,
   getIssueMeta,
+  listGroups,
   listMyClosedIssues,
   listMyIssues,
+  listTeamIssues,
   updateIssue,
   type FetchFn,
   type RmConfig
@@ -53,11 +55,18 @@ describe('redmineClient', () => {
   it('mengirim API key lewat header, tidak di URL, dan tidak mengikuti redirect', async () => {
     const { fn, calls } = mock([{ body: { user: { id: 149, login: 'imam', firstname: 'Imam', lastname: 'Julian' } } }])
     const u = await getCurrentUser(cfg, fn)
-    expect(u).toEqual({ id: 149, login: 'imam', name: 'Imam Julian', groups: [] })
+    expect(u).toEqual({ id: 149, login: 'imam', name: 'Imam Julian', groups: [], groupNames: [] })
     expect(calls[0]!.url).toBe('https://redmine.example.id/users/current.json?include=groups')
     expect((calls[0]!.init.headers as Record<string, string>)['X-Redmine-API-Key']).toBe('KEY123')
     expect(calls[0]!.url).not.toContain('KEY123')
     expect(calls[0]!.init.redirect).toBe('error')
+  })
+
+  it('grup pengguna beserta namanya (untuk tanda "grup saya")', async () => {
+    const { fn } = mock([{ body: { user: { id: 149, login: 'imam', groups: [{ id: 248, name: 'Team  PDL Retribusi' }, { name: 'tanpa id' }] } } }])
+    const u = await getCurrentUser(cfg, fn)
+    expect(u.groups).toEqual([248])
+    expect(u.groupNames).toEqual([{ id: 248, name: 'Team PDL Retribusi' }])
   })
 
   it('tracker beberapa task dalam satu permintaan; task tak terlihat tidak ada di hasil', async () => {
@@ -81,6 +90,39 @@ describe('redmineClient', () => {
     expect(q.get('offset')).toBe('100')
     expect(q.get('assigned_to_id')).toBe('me')
     expect(q.get('status_id')).toBe('open')
+  })
+
+  it('pantau tim: hanya task yang masih di grup, atau termasuk anggota lewat filter Assignee\'s group', async () => {
+    const { fn, calls } = mock([{ body: { issues: [issueRaw(5)], total_count: 1 } }])
+    expect((await listTeamIssues(cfg, fn, 149, 248, false)).map((i) => i.id)).toEqual([5])
+    let q = new URL(calls[0]!.url).searchParams
+    expect(q.get('assigned_to_id')).toBe('248')
+    expect(q.get('status_id')).toBe('open')
+
+    await listTeamIssues(cfg, fn, 149, 248, true)
+    q = new URL(calls[1]!.url).searchParams
+    expect(q.get('set_filter')).toBe('1')
+    expect(q.getAll('f[]')).toEqual(['status_id', 'member_of_group'])
+    expect(q.get('op[status_id]')).toBe('o')
+    expect(q.get('op[member_of_group]')).toBe('=')
+    expect(q.getAll('v[member_of_group][]')).toEqual(['248'])
+    expect(q.has('assigned_to_id')).toBe(false)
+  })
+
+  it('daftar tim: /groups.json bila boleh; bila ditolak (bukan admin) dari keanggotaan proyek', async () => {
+    const admin = mock([{ body: { groups: [{ id: 2, name: 'Team  PDL Retribusi' }, { id: 1, name: 'Team Add Ons' }] } }])
+    expect(await listGroups(cfg, admin.fn, [10])).toEqual([
+      { id: 1, name: 'Team Add Ons' },
+      { id: 2, name: 'Team PDL Retribusi' }
+    ])
+    expect(admin.calls).toHaveLength(1)
+
+    const user = mock([
+      { status: 403 },
+      { body: { memberships: [{ group: { id: 7, name: 'Team PBB BPHTB' } }, { user: { id: 3, name: 'Orang' } }] } }
+    ])
+    expect(await listGroups(cfg, user.fn, [10, 10])).toEqual([{ id: 7, name: 'Team PBB BPHTB' }])
+    expect(user.calls.map((c) => new URL(c.url).pathname)).toEqual(['/groups.json', '/projects/10/memberships.json'])
   })
 
   it('task tertutup: filter status closed + sejak tanggal, ditandai closed', async () => {
