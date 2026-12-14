@@ -709,9 +709,9 @@ export function FileManager({ target }: { target: FmTarget }) {
               <button onClick={() => void remove()} disabled={actSel.length === 0} title={isLocal ? 'Pindahkan ke Recycle Bin (Delete)' : 'Hapus dari server (Delete)'}>
                 <Trash2 /> Hapus
               </button>
-              <span className="spacer" />
-              <span className="muted small">Seret ke panel seberang untuk unggah/unduh · seret ke folder untuk memindahkan · Ctrl+C/X/V</span>
             </div>
+            {/* Baris sendiri supaya posisinya sama baik panel Lokal (tombol lebih sedikit) maupun Server yang aktif. */}
+            <p className="muted small fm-hint">Seret ke panel seberang untuk unggah/unduh · seret ke folder untuk memindahkan · Ctrl+C/X/V</p>
 
             {notice && (
               <div className="notice err fm-notice" role="alert">

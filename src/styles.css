@@ -4049,6 +4049,10 @@ h2 .copy-link svg.lucide {
   gap: 6px;
 }
 
+.fm2 .fm-hint {
+  margin: -2px 0 0;
+}
+
 .fm-sep {
   width: 1px;
   align-self: stretch;
