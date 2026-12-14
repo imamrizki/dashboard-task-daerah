@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ROLE_LABEL } from '../../shared/sla'
-import type { RedmineSettingsInput, RedmineSettingsView, RmOption, RmTeam, SlaRole, SlaSettings } from '../../shared/types'
+import type { RedmineSettingsInput, RedmineSettingsView, RmOption, RmTeam, RmTeamMembers, SlaRole, SlaSettings } from '../../shared/types'
 import { useRm } from '../rmStore'
 import { useStore } from '../store'
 
@@ -42,6 +42,10 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
   const [teamsBusy, setTeamsBusy] = useState(false)
   const [teamsErr, setTeamsErr] = useState<string | null>(null)
   const [teamQuery, setTeamQuery] = useState('')
+  // Anggota per tim terpilih (dimuat per tim saat diminta).
+  const [members, setMembers] = useState<Record<number, RmTeamMembers>>({})
+  const [membersBusy, setMembersBusy] = useState<number | null>(null)
+  const [membersErr, setMembersErr] = useState<Record<number, string>>({})
 
   const set = <K extends keyof RedmineSettingsView>(key: K, value: RedmineSettingsView[K]) => setForm((f) => ({ ...f, [key]: value }))
   const setSla = <K extends keyof SlaSettings>(key: K, value: SlaSettings[K]) => setForm((f) => ({ ...f, sla: { ...f.sla, [key]: value } }))
@@ -76,8 +80,31 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
     else setTeamsErr(r.code === 'NOT_CONFIGURED' ? 'Simpan URL dan API key Redmine dulu.' : r.message)
   }
   const isWatched = (id: number) => form.watchTeams.some((t) => t.id === id)
+  // Melepas tim ikut melepas orang yang dipilih dari tim itu.
   const toggleTeam = (t: RmOption) =>
-    set('watchTeams', isWatched(t.id) ? form.watchTeams.filter((x) => x.id !== t.id) : [...form.watchTeams, { id: t.id, name: t.name }])
+    setForm((f) =>
+      f.watchTeams.some((x) => x.id === t.id)
+        ? { ...f, watchTeams: f.watchTeams.filter((x) => x.id !== t.id), watchUsers: f.watchUsers.filter((u) => u.team !== t.id) }
+        : { ...f, watchTeams: [...f.watchTeams, { id: t.id, name: t.name }] }
+    )
+  const loadMembers = async (teamId: number) => {
+    setMembersBusy(teamId)
+    setMembersErr((e) => ({ ...e, [teamId]: '' }))
+    const r = await window.api.redmine.teamMembers(teamId)
+    setMembersBusy(null)
+    if (r.ok) setMembers((m) => ({ ...m, [teamId]: r.data }))
+    else setMembersErr((e) => ({ ...e, [teamId]: r.code === 'NOT_CONFIGURED' ? 'Simpan URL dan API key Redmine dulu.' : r.message }))
+  }
+  const isUserWatched = (id: number) => form.watchUsers.some((u) => u.id === id)
+  const toggleUser = (teamId: number, u: RmOption) =>
+    set('watchUsers', isUserWatched(u.id) ? form.watchUsers.filter((x) => x.id !== u.id) : [...form.watchUsers, { id: u.id, name: u.name, team: teamId }])
+  // Pilihan orang satu tim: hasil muat + orang yang sudah dipilih dari tim itu.
+  const memberOptions = (teamId: number): RmOption[] => {
+    const m = new Map<number, string>()
+    for (const u of [...(members[teamId]?.members ?? []), ...form.watchUsers.filter((x) => x.team === teamId)]) if (!m.has(u.id)) m.set(u.id, u.name)
+    return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+  }
+  const peopleOff = !form.watchEnabled || form.watchMembers
   // Daftar pilihan: hasil muat + tim terpilih (agar tetap terlihat walau belum dimuat), disaring kata kunci; grup saya di depan.
   const teamOptions = (() => {
     const mine = new Set([...(myGroupIds ?? []), ...(teams ?? []).filter((t) => t.mine).map((t) => t.id)])
@@ -216,8 +243,50 @@ export function RedmineSettingsPanel({ settings }: { settings: RedmineSettingsVi
                 {teams ? 'Tidak ada tim yang cocok.' : 'Tekan "Muat daftar tim" untuk memilih tim (grup Redmine), misalnya Team PBB BPHTB atau Team Add Ons.'}
               </p>
             )}
-            <p className="hint">{form.watchTeams.length === 0 ? 'Belum ada tim dipilih.' : `${form.watchTeams.length} tim dipilih: ${form.watchTeams.map((t) => t.name).join(', ')}.`}</p>
-            {check('watchMembers', 'Sertakan task yang sudah diambil anggota tim (bukan hanya yang masih di antrean tim) · bisa banyak', !form.watchEnabled)}
+            <p className="hint">
+              {form.watchTeams.length === 0 ? 'Belum ada tim dipilih.' : `${form.watchTeams.length} tim dipilih: ${form.watchTeams.map((t) => t.name).join(', ')}.`}
+              {!form.watchMembers && form.watchUsers.length > 0 && ` ${form.watchUsers.length} anggota dipantau: ${form.watchUsers.map((u) => u.name).join(', ')}.`}
+            </p>
+            {check('watchMembers', 'Sertakan task yang sudah diambil semua anggota tim (bukan hanya yang masih di antrean tim) · bisa banyak', !form.watchEnabled)}
+            {form.watchTeams.length > 0 && (
+              <div className={`team-people ${peopleOff ? 'is-off' : ''}`}>
+                <p className="hint">
+                  {form.watchMembers
+                    ? 'Semua anggota tim sudah disertakan. Matikan opsi di atas untuk memilih anggota tertentu saja.'
+                    : 'Atau pilih anggota tertentu: task terbuka yang ditugaskan ke orang tersebut ikut tampil di Pantau tim.'}
+                </p>
+                {form.watchTeams.map((t) => {
+                  const opts = memberOptions(t.id)
+                  const info = members[t.id]
+                  return (
+                    <div key={t.id} className="team-people-group">
+                      <div className="team-people-head">
+                        <b>Anggota {t.name}</b>
+                        <button type="button" className="small" onClick={() => void loadMembers(t.id)} disabled={peopleOff || membersBusy !== null}>
+                          {membersBusy === t.id ? 'Memuat…' : info ? 'Muat ulang' : 'Muat anggota'}
+                        </button>
+                      </div>
+                      {membersErr[t.id] && <div className="notice err">{membersErr[t.id]}</div>}
+                      {opts.length > 0 ? (
+                        <div className="set-chips team-chips">
+                          {opts.map((u) => (
+                            <label key={u.id} className="check chip-check">
+                              <input type="checkbox" checked={isUserWatched(u.id)} disabled={peopleOff} onChange={() => toggleUser(t.id, u)} />
+                              <span>{u.name}</span>
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="hint">{info ? 'Tidak ada anggota yang ditemukan.' : 'Tekan "Muat anggota" untuk menampilkan orang di tim ini.'}</p>
+                      )}
+                      {info && !info.complete && (
+                        <p className="hint">Daftar diambil dari task terbuka tim (daftar anggota lengkap hanya untuk admin Redmine); anggota tanpa task terbuka tidak terlihat.</p>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
         </section>
 

@@ -8,6 +8,7 @@ import {
   type RmIssue,
   type RmJournal,
   type RmOption,
+  type RmWatchUser,
   type RmRef,
   type RmRelated,
   type RmStatus,
@@ -513,6 +514,22 @@ export function sanitizeTeams(v: unknown): RmOption[] {
   return out
 }
 
+// Anggota tim yang dipantau: id unik, hanya untuk tim yang dipilih, maksimal 50 orang.
+export function sanitizeWatchUsers(v: unknown, teams: RmOption[]): RmWatchUser[] {
+  if (!Array.isArray(v)) return []
+  const teamIds = new Set(teams.map((t) => t.id))
+  const out: RmWatchUser[] = []
+  for (const x of v) {
+    const t = rec(x)
+    const id = t ? num(t.id) : null
+    const team = t ? num(t.team) : null
+    if (!t || id === null || !Number.isInteger(id) || id <= 0 || team === null || !teamIds.has(team)) continue
+    if (out.some((o) => o.id === id) || out.length >= 50) continue
+    out.push({ id, team, name: (str(t.name).replace(/\s+/g, ' ').trim() || `Pengguna #${id}`).slice(0, 80) })
+  }
+  return out
+}
+
 export function sanitizeRedmineSettings(input: Partial<RedmineSettings>): RedmineSettings {
   const d = DEFAULT_REDMINE_SETTINGS
   const map: Record<string, string> = {}
@@ -541,6 +558,7 @@ export function sanitizeRedmineSettings(input: Partial<RedmineSettings>): Redmin
     watchEnabled: bool(input.watchEnabled, d.watchEnabled),
     watchTeams: sanitizeTeams(input.watchTeams),
     watchMembers: bool(input.watchMembers, d.watchMembers),
+    watchUsers: sanitizeWatchUsers(input.watchUsers, sanitizeTeams(input.watchTeams)),
     sla: sanitizeSla(input.sla)
   }
 }

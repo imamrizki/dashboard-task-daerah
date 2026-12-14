@@ -4,6 +4,12 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.30 · 2026-12-14
+
+- **Pilih anggota tim di Pantau tim**: setiap tim terpilih punya daftar **Anggota** (tombol **Muat anggota**). Centang
+  orang tertentu agar task terbuka yang ditugaskan ke mereka ikut tampil di tab Pantau tim, tanpa harus menyertakan
+  semua anggota tim. Bila akun bukan admin Redmine, daftar anggota diambil dari orang yang memegang task terbuka tim itu.
+
 ## 2.1.29 · 2026-12-14
 
 - **Pantau tim** (Pengaturan → Task → Pantau tim): pilih tim seperti "Team PBB BPHTB", "Team Add Ons" atau

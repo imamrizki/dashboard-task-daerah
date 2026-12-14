@@ -2062,6 +2062,31 @@ details.set-card .set-group + .set-group {
   border-style: dashed;
 }
 
+.team-people {
+  display: grid;
+  gap: 10px;
+}
+
+.team-people.is-off .hint {
+  opacity: 0.6;
+}
+
+.team-people-group {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.team-people-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
 .set-group.is-off .hint {
   opacity: 0.6;
 }

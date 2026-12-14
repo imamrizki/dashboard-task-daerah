@@ -19,6 +19,7 @@ import {
   productName,
   sanitizeRedmineSettings,
   sanitizeTeams,
+  sanitizeWatchUsers,
   validateRedmineBaseUrl
 } from './redmine'
 import { DEFAULT_REDMINE_SETTINGS, type RmIssue, type RmJournal, type RmStatus } from './types'
@@ -154,6 +155,12 @@ describe('bucketOf / overdue', () => {
     ])
     expect(sanitizeTeams(Array.from({ length: 30 }, (_, i) => ({ id: i + 1, name: 't' })))).toHaveLength(20)
     expect(sanitizeTeams('bukan array')).toEqual([])
+    const teams = [{ id: 5, name: 'Team X' }]
+    expect(sanitizeWatchUsers([{ id: 3, name: ' Budi ', team: 5 }, { id: 3, name: 'dobel', team: 5 }, { id: 4, name: 'Lain', team: 9 }, { id: 6, team: 5 }], teams)).toEqual([
+      { id: 3, name: 'Budi', team: 5 },
+      { id: 6, name: 'Pengguna #6', team: 5 }
+    ])
+    expect(sanitizeWatchUsers(null, teams)).toEqual([])
     const s = sanitizeRedmineSettings({ watchEnabled: true, watchTeams: [{ id: 7, name: 'Team PBB BPHTB' }] })
     expect([s.watchEnabled, s.watchTeams, s.watchMembers]).toEqual([true, [{ id: 7, name: 'Team PBB BPHTB' }], false])
   })

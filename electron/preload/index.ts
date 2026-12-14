@@ -120,6 +120,7 @@ const api: Api = {
     attachmentSave: (id) => invoke('redmine:attachment:save', id),
     meta: (projectId) => invoke('redmine:meta', projectId),
     teams: () => invoke('redmine:teams'),
+    teamMembers: (id: number) => invoke('redmine:teamMembers', id),
     update: (id, change) => invoke('redmine:update', id, change),
     report: {
       generate: (req) => invoke('redmine:report:generate', req),

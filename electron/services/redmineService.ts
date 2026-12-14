@@ -13,6 +13,7 @@ import type {
   RmJournal,
   RmOption,
   RmTeam,
+  RmTeamMembers,
   RmRef,
   RmStatus
 } from '../../shared/types'
@@ -335,6 +336,20 @@ async function collectWatched(cfg: C.RmConfig, settings: RedmineSettings, prev: 
     }
     for (const i of list) if (!ownIds.has(i.id) && !out.has(i.id)) out.set(i.id, { ...i, watch: team, log: undefined, logV: undefined })
   }
+  // Orang terpilih: task terbuka yang ditugaskan langsung ke orang itu (tidak perlu bila semua anggota sudah disertakan).
+  const byId = new Map(settings.watchTeams.map((t) => [t.id, t]))
+  for (const u of settings.watchMembers ? [] : settings.watchUsers) {
+    const team = byId.get(u.team)
+    if (!team || u.id === whoId) continue
+    let list: RmIssue[]
+    try {
+      list = await C.listTeamIssues(cfg, electronFetch, whoId, u.id, false)
+    } catch (e) {
+      if (e instanceof AppError && e.code === 'AUTH') throw e
+      list = (prev?.issues ?? []).filter((i) => i.watch && i.assignedTo?.id === u.id)
+    }
+    for (const i of list) if (!ownIds.has(i.id) && !out.has(i.id)) out.set(i.id, { ...i, watch: team, log: undefined, logV: undefined })
+  }
   return [...out.values()]
 }
 
@@ -599,6 +614,18 @@ export async function teams(): Promise<RmTeam[]> {
   return [...out]
     .map(([id, name]) => ({ id, name, mine: mineIds.has(id) }))
     .sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name))
+}
+
+// Anggota satu tim untuk pilihan orang di Pantau tim; orang yang sudah dipilih tetap tampil, saya sendiri tidak.
+export async function teamMembers(groupId: number): Promise<RmTeamMembers> {
+  if (!Number.isInteger(groupId) || groupId <= 0) throw new AppError('INVALID', 'Id tim tidak valid.')
+  const { cfg, settings } = activeConfig()
+  const who = await ensureMe(cfg)
+  const r = await C.listGroupMembers(cfg, electronFetch, who.id, groupId)
+  const out = new Map(r.members.map((u) => [u.id, u.name]))
+  for (const u of settings.watchUsers) if (u.team === groupId && !out.has(u.id)) out.set(u.id, u.name)
+  out.delete(who.id)
+  return { complete: r.complete, members: [...out].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)) }
 }
 
 export function testNotify(): void {

@@ -6,6 +6,7 @@ import {
   getIssueTrackers,
   downloadAttachment,
   getIssueMeta,
+  listGroupMembers,
   listGroups,
   listMyClosedIssues,
   listMyIssues,
@@ -123,6 +124,27 @@ describe('redmineClient', () => {
     ])
     expect(await listGroups(cfg, user.fn, [10, 10])).toEqual([{ id: 7, name: 'Team PBB BPHTB' }])
     expect(user.calls.map((c) => new URL(c.url).pathname)).toEqual(['/groups.json', '/projects/10/memberships.json'])
+  })
+
+  it('anggota tim: daftar grup untuk admin, assignee task terbuka tim bila ditolak', async () => {
+    const admin = mock([{ body: { group: { id: 5, users: [{ id: 3, name: 'Budi' }, { id: 2, name: 'Ani' }] } } }])
+    expect(await listGroupMembers(cfg, admin.fn, 149, 5)).toEqual({ complete: true, members: [{ id: 2, name: 'Ani' }, { id: 3, name: 'Budi' }] })
+    expect(new URL(admin.calls[0]!.url).searchParams.get('include')).toBe('users')
+
+    const user = mock([
+      { status: 403 },
+      {
+        body: {
+          issues: [
+            { ...issueRaw(1), assigned_to: { id: 3, name: 'Budi' } },
+            { ...issueRaw(2), assigned_to: { id: 5, name: 'Team X' } },
+            { ...issueRaw(3), assigned_to: { id: 3, name: 'Budi' } }
+          ],
+          total_count: 3
+        }
+      }
+    ])
+    expect(await listGroupMembers(cfg, user.fn, 149, 5)).toEqual({ complete: false, members: [{ id: 3, name: 'Budi' }] })
   })
 
   it('task tertutup: filter status closed + sejak tanggal, ditandai closed', async () => {

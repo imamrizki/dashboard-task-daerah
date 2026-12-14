@@ -15,6 +15,7 @@ import type {
   RmIssueDetail,
   RmIssueMeta,
   RmTeam,
+  RmTeamMembers,
   SettingsInput,
   SettingsView,
   SftpConnectReq,
@@ -179,6 +180,7 @@ export interface Api {
     meta(projectId: number): Promise<Result<RmIssueMeta>>
     // Grup Redmine yang bisa dipilih untuk Pantau tim.
     teams(): Promise<Result<RmTeam[]>>
+    teamMembers(groupId: number): Promise<Result<RmTeamMembers>>
     // Edit task (properti, custom field, komentar, status, catatan waktu). Galat validasi Redmine dikembalikan apa adanya (code REJECTED).
     update(id: number, change: RedmineUpdate): Promise<Result<RmIssueDetail>>
     // Laporan SLA per daerah (Pedoman bagian 5): susun, batalkan, dan ekspor laporan terakhir ke Excel.

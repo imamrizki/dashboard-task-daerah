@@ -1,5 +1,5 @@
 // Klien REST Redmine: header X-Redmine-API-Key, redirect tidak diikuti, tanpa credential di URL.
-import type { RedmineUpdate, RmAttachment, RmUploadFile, RmFieldDef, RmIssue, RmIssueMeta, RmJournal, RmOption, RmRelated, RmStatus, SlaEvent } from '../../shared/types'
+import type { RedmineUpdate, RmAttachment, RmUploadFile, RmFieldDef, RmIssue, RmIssueMeta, RmJournal, RmOption, RmRelated, RmStatus, RmTeamMembers, SlaEvent } from '../../shared/types'
 import {
   buildRelated,
   normalizeAttachments,
@@ -219,6 +219,31 @@ export async function listGroups(cfg: RmConfig, fetchFn: FetchFn, projectIds: nu
     await Promise.all(Array.from({ length: 4 }, worker))
   }
   return [...out].map(([id, name]) => ({ id, name: name.replace(/\s+/g, ' ').trim() })).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+// Anggota satu grup untuk pilihan orang di Pantau tim. /groups/:id.json?include=users hanya untuk admin; bila ditolak,
+// anggota dikumpulkan dari assignee task terbuka tim itu (complete=false).
+export async function listGroupMembers(cfg: RmConfig, fetchFn: FetchFn, meId: number, groupId: number): Promise<RmTeamMembers> {
+  const sort = (m: Map<number, string>) =>
+    [...m].map(([id, name]) => ({ id, name: name.replace(/\s+/g, ' ').trim() })).sort((a, b) => a.name.localeCompare(b.name))
+  try {
+    const j = (await request(cfg, fetchFn, 'GET', `/groups/${groupId}.json`, { include: 'users' })) as {
+      group?: { users?: { id?: number; name?: string }[] }
+    } | null
+    const users = j?.group?.users
+    if (Array.isArray(users)) {
+      const m = new Map<number, string>()
+      for (const u of users) if (typeof u.id === 'number') m.set(u.id, u.name ?? String(u.id))
+      return { members: sort(m), complete: true }
+    }
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'AUTH') throw err
+  }
+  const m = new Map<number, string>()
+  for (const i of await listTeamIssues(cfg, fetchFn, meId, groupId, true)) {
+    if (i.assignedTo && i.assignedTo.id !== groupId) m.set(i.assignedTo.id, i.assignedTo.name)
+  }
+  return { members: sort(m), complete: false }
 }
 
 export interface ProjectIssueQuery {

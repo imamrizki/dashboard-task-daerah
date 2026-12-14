@@ -296,6 +296,8 @@ export interface RedmineSettings {
   watchTeams: RmOption[]
   // true = termasuk task yang sudah diambil anggota tim (filter Redmine "Assignee's group"), bukan hanya yang masih di grup.
   watchMembers: boolean
+  // Orang tertentu di tim terpilih yang task terbukanya ikut dipantau (dipakai bila watchMembers mati).
+  watchUsers: RmWatchUser[]
   // Pemantauan SLA sesuai Pedoman SLA Tim Produksi V-TAX.
   sla: SlaSettings
 }
@@ -372,6 +374,7 @@ export const DEFAULT_REDMINE_SETTINGS: RedmineSettings = {
   watchEnabled: false,
   watchTeams: [],
   watchMembers: false,
+  watchUsers: [],
   sla: {
     enabled: true,
     notify: true,
@@ -513,6 +516,18 @@ export interface RmOption {
 // Pilihan tim (grup Redmine) untuk Pantau tim; mine = grup yang saya ikuti.
 export interface RmTeam extends RmOption {
   mine: boolean
+}
+
+// Anggota tim yang dipilih di Pantau tim; team = id grup asalnya.
+export interface RmWatchUser extends RmOption {
+  team: number
+}
+
+// Anggota satu grup. complete=false: Redmine menolak daftar anggota (bukan admin), jadi daftar diambil dari assignee task
+// terbuka tim itu dan anggota tanpa task terbuka tidak terlihat.
+export interface RmTeamMembers {
+  members: RmOption[]
+  complete: boolean
 }
 
 // Definisi custom field task. Hanya tersedia bila akun boleh membaca /custom_fields.json (biasanya admin).
