@@ -4,6 +4,11 @@ Setiap rilis wajib menambahkan bagian `## <versi> · <tanggal>` di atas bagian s
 bila versi di `package.json` belum punya bagian di berkas ini, lalu mengunggah versi HTML-nya ke
 `http://10.168.26.7/dashboard-daerah-update/changelog.html`.
 
+## 2.1.31 · 2026-12-16
+
+- **Deskripsi task tampil utuh**: di detail task, tinggi kotak Deskripsi kini mengikuti panjang isinya, tanpa gulir di
+  dalam kotak. Deskripsi panjang cukup digulir bersama modal.
+
 ## 2.1.30 · 2026-12-14
 
 - **Pilih anggota tim di Pantau tim**: setiap tim terpilih punya daftar **Anggota** (tombol **Muat anggota**). Centang

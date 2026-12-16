@@ -2171,7 +2171,9 @@ details.set-card .set-group + .set-group {
   font-size: 13px;
 }
 
+/* Deskripsi task di modal: tinggi kartu mengikuti isinya (modal sendiri yang bergulir). */
 .rm-box .task-desc {
+  max-height: none;
   background: var(--panel);
 }
 
